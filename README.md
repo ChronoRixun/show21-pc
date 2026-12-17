@@ -15,7 +15,8 @@ no game files.
 |---|---|
 | Game files | Base game 01.00 checked: package hashes match, executable and modules are unencrypted |
 | System functions | All 655 the game imports are provided by the engine (static check; some may be stubs) |
-| Boot | Intro videos and the title screen ("Press any button to enter") at 60 FPS; the attract screens run. Menus not yet tried (no input sent yet) |
+| Boot, menus | Intro videos, title screen, first-launch setup (favourite team, gameplay style, difficulty) and the main menu, by controller input. The attract game behind the menu runs through the lineup intro and pitches without a device loss |
+| Exhibition game | Not yet tried |
 | Diamond Dynasty, online modes | Not available |
 
 ## Disclaimer

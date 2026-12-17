@@ -23,3 +23,17 @@
   classification. `BB_POOL_TRACE=1` prints the pool calls.
 - With 0017 the game reaches the title screen ("Press any button to enter") and runs its attract
   screens for the whole 3-minute run: 1,292 pool commits, none failed, and a steady 60 FPS.
+
+## 2026-12-17: input, main menu, lineup intro
+
+- Controller input works. One Cross leaves the title screen. A new profile then goes through three
+  setup steps (favourite team, gameplay style, difficulty) and reaches the main menu
+  (`GameModesMain`, the same screen name as Show 20). "Server could not be accessed" is expected.
+- Device lost at the first lineup intro (the attract game behind the menu): a GPU write to 0x0.
+  GPU checkpoints (`BB_GPU_CHECKPOINTS=1`) put the last dispatch at the ambient cube-probe
+  reduction cs c49475730a75ab71. That is the same oversized 16x16x6 workgroup reduction that
+  Show 20 and Show 22 needed folded. Patch 0018 adds Show 21's hash. With it, a 6-minute run from
+  the title to the main menu ran the attract game through the lineup intro, the walkup and
+  pitches, with no device loss.
+- The frame rate in that run is not a measurement: checkpoints were on, and they slow the GPU a
+  lot.

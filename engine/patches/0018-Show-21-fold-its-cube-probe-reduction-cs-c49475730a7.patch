@@ -1,0 +1,36 @@
+From 0adbf259aef28b8138e3da9ece94ac95c6b2c90d Mon Sep 17 00:00:00 2001
+From: ChronoRixun <174843372+ChronoRixun@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 13:41:44 -0600
+Subject: [PATCH] Show 21: fold its cube-probe reduction (cs c49475730a75ab71)
+
+The device was lost at the first lineup intro with a GPU write to 0x0;
+checkpoints put the last dispatch at cs c49475730a75ab71 (1x1x1, writing
+the 0xf0-byte probe result), the same reduction Show 20 and Show 22 needed
+folded. With it the attract game runs through the lineup intro, the walkup
+and pitches.
+---
+ gpu/shadps4/shader_recompiler/runtime_info.h | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/gpu/shadps4/shader_recompiler/runtime_info.h b/gpu/shadps4/shader_recompiler/runtime_info.h
+index 355f62d..ceabff3 100644
+--- a/gpu/shadps4/shader_recompiler/runtime_info.h
++++ b/gpu/shadps4/shader_recompiler/runtime_info.h
+@@ -283,10 +283,13 @@ inline constexpr u64 CubeProbeReductionHash = 0xe5a9a36c;
+ // invocations and the device is lost at the first lineup intro.
+ inline constexpr u64 Show20CubeProbeReductionHash = 0xff967f5f548c251full;
+ inline constexpr u64 Show20UpdateCubeProbeReductionHash = 0xc896b96f548c251full;
++// MLB The Show 21 (CUSA25016): last compute dispatch before the same device loss at the first
++// lineup intro (1x1x1, writes the 0xf0-byte probe result read back on the side queue).
++inline constexpr u64 Show21CubeProbeReductionHash = 0xc49475730a75ab71ull;
+ 
+ inline constexpr bool IsCubeProbeReduction(u64 hash) {
+     return hash == CubeProbeReductionHash || hash == Show20CubeProbeReductionHash ||
+-           hash == Show20UpdateCubeProbeReductionHash;
++           hash == Show20UpdateCubeProbeReductionHash || hash == Show21CubeProbeReductionHash;
+ }
+ 
+ inline bool FoldCubeProbe(u64 hash, const HwComputeRuntimeInfo& cs) {
+-- 
+2.50.1.windows.1
+
