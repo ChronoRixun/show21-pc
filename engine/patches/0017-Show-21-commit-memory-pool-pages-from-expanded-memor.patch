@@ -1,0 +1,93 @@
+From c30d25eba880cfe64935d6e18e52c84db0f4df8a Mon Sep 17 00:00:00 2001
+From: ChronoRixun <174843372+ChronoRixun@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 03:36:04 -0600
+Subject: [PATCH] Show 21: commit memory-pool pages from expanded memory as
+ Show 20 does
+
+Show 21 expands a 136 MiB pool and commits 64 KiB pages from it through
+sceKernelMemoryPoolBatch. The expansion was classed as plain direct memory,
+so the first commit found no pooled pages and returned ENOMEM, and the game
+crashed after its intro videos. CUSA25016 now gets the pooled classification
+that CUSA17357 already had. BB_POOL_TRACE=1 prints expand, reserve, commit
+and decommit calls for Show 21.
+---
+ src/probe.c          |  1 +
+ src/runtime.h        |  1 +
+ src/runtime_memory.c | 21 ++++++++++++++++++---
+ 3 files changed, 20 insertions(+), 3 deletions(-)
+
+diff --git a/src/probe.c b/src/probe.c
+index 9b0b322..b452e7e 100644
+--- a/src/probe.c
++++ b/src/probe.c
+@@ -1562,6 +1562,7 @@ int main(int argc, char **argv) {
+             snprintf(eboot,sizeof(eboot),"%s/eboot.bin",app0);
+         }
+         runtime_file_configure_art(serial,version);
++        runtime_memory_configure(serial);
+         runtime_show20_configure(serial);
+         if (show20_local_configure(eboot,argv[1],serial,version,patch_file!=NULL,has_show20_update)) return 1;
+         if (has_show20_update) printf("Show 20 update: APP_VER=%s, update-first app0 mounted\n",version);
+diff --git a/src/runtime.h b/src/runtime.h
+index 0bd4fd8..2fd0eae 100644
+--- a/src/runtime.h
++++ b/src/runtime.h
+@@ -27,6 +27,7 @@ void runtime_finalize(void *dso);
+ uintptr_t runtime_mutex_resolve(const char *name);
+ void runtime_mutex_report(void);
+ uintptr_t runtime_memory_resolve(const char *name);
++void runtime_memory_configure(const char *serial);
+ void runtime_memory_report(void);
+ int runtime_memory_is_mapped(uintptr_t address, uint64_t size);
+ const char *runtime_import_name(const char *name);
+diff --git a/src/runtime_memory.c b/src/runtime_memory.c
+index 422f5a8..1356fdf 100644
+--- a/src/runtime_memory.c
++++ b/src/runtime_memory.c
+@@ -845,11 +845,21 @@ static ABI int32_t kernel_mmap(void *address, uint64_t size, int prot, int flags
+     }
+     *out=at; return 0;
+ }
+-/* Memory pools (MLB The Show 24 imports only the expansion): the pool's backing is direct memory. */
++/* Show 20 and 21 commit pages from expanded direct memory via MemoryPoolBatch.
++ * Show 24 imports only the expansion and keeps its existing direct allocation. */
++static int show21_pool, pool_trace;
++void runtime_memory_configure(const char *serial) {
++    show21_pool=serial && !strcmp(serial,"CUSA25016");
++    const char *trace=getenv("BB_POOL_TRACE");
++    pool_trace=show21_pool && trace && !strcmp(trace,"1");
++}
+ static ABI int32_t pool_expand(int64_t low, int64_t high, uint64_t size, uint64_t alignment, int64_t *out) {
+-    int pooled=runtime_show20_enabled();
++    int pooled=runtime_show20_enabled() || show21_pool;
+     if (pooled && !alignment) alignment=UINT64_C(0x10000);
+-    return allocate_direct(low,high,size,alignment,0,out,pooled);
++    int32_t result=allocate_direct(low,high,size,alignment,0,out,pooled);
++    if (pool_trace)
++        fprintf(stderr,"Pool: expand size=%" PRIu64 " pooled=%d result=%#x\n",size,pooled,(unsigned)result);
++    return result;
+ }
+ 
+ #define POOL_RESERVE_PAGE UINT64_C(0x200000)
+@@ -883,6 +893,8 @@ static ABI int32_t pool_reserve(void *hint, uint64_t size, uint64_t alignment, i
+         if (!result) *out=hint;
+     }
+     write_unlock();
++    if (pool_trace)
++        fprintf(stderr,"Pool: reserve addr=%p size=%" PRIu64 " result=%#x\n",hint,size,(unsigned)result);
+     return result;
+ }
+ 
+@@ -1034,6 +1046,9 @@ static ABI int32_t pool_batch(const PoolBatchEntry *entries, int count, int *pro
+             if (op0 && e->opcode>=1 && e->opcode<=4) {
+                 stat_op_ns[e->opcode]+=mono_ns()-op0; ++stat_op_count[e->opcode];
+             }
++            if (pool_trace && (e->opcode==1 || e->opcode==2))
++                fprintf(stderr,"Pool: %s addr=%p size=%" PRIu64 " result=%#x\n",
++                        e->opcode==1 ? "commit" : "decommit",e->address,e->size,(unsigned)result);
+             if (result) break;
+         }
+         flush_hooks();
+-- 
+2.50.1.windows.1
+

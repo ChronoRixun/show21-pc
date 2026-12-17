@@ -15,7 +15,7 @@ no game files.
 |---|---|
 | Game files | Base game 01.00 checked: package hashes match, executable and modules are unencrypted |
 | System functions | All 655 the game imports are provided by the engine (static check; some may be stubs) |
-| Boot | Not yet tried |
+| Boot | Intro videos and the title screen ("Press any button to enter") at 60 FPS; the attract screens run. Menus not yet tried (no input sent yet) |
 | Diamond Dynasty, online modes | Not available |
 
 ## Disclaimer
