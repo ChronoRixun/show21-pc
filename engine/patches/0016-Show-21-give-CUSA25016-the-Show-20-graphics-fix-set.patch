@@ -1,0 +1,61 @@
+From 011088ddc6b76d5f04c8938665553fa0077f7201 Mon Sep 17 00:00:00 2001
+From: ChronoRixun <174843372+ChronoRixun@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 02:22:00 -0600
+Subject: [PATCH] Show 21: give CUSA25016 the Show 20 graphics fix set
+
+---
+ gpu/shim/core/show23_gfx.h | 15 +++++++++------
+ 1 file changed, 9 insertions(+), 6 deletions(-)
+
+diff --git a/gpu/shim/core/show23_gfx.h b/gpu/shim/core/show23_gfx.h
+index c6f6163..c2cd956 100644
+--- a/gpu/shim/core/show23_gfx.h
++++ b/gpu/shim/core/show23_gfx.h
+@@ -1,8 +1,9 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ // show23-gfx: graphics fixes for MLB The Show 23 (CUSA35521), ported from the show23-pc emulator
+ // fork (commits 0bded361, e6129e40, e0ba17a9). Everything here is off unless the title id given
+-// to bbgpu_init is CUSA35521 or CUSA17357 (MLB The Show 20, which has the same 8,160-face cube
+-// array and the same surface compute pattern, but no 1088-entry texture tables), so Show 24 and
++// to bbgpu_init is CUSA35521, CUSA17357 (MLB The Show 20, which has the same 8,160-face cube
++// array and the same surface compute pattern, but no 1088-entry texture tables) or CUSA25016
++// (MLB The Show 21, given Show 20's set until its own shaders are measured), so Show 24 and
+ // other titles keep their behaviour. Configure runs once, before the Vulkan device exists and
+ // before any shader is compiled.
+ //
+@@ -20,8 +21,9 @@
+ 
+ namespace Show23Gfx {
+ 
+-inline bool g_title{};          // the title is CUSA35521 or CUSA17357 and BB_SHOW23_GFX is not 0
++inline bool g_title{};          // the title is CUSA35521, CUSA17357 or CUSA25016 and BB_SHOW23_GFX is not 0
+ inline bool g_show20{};         // the title is CUSA17357
++inline bool g_show21{};         // the title is CUSA25016 (MLB The Show 21): treated like Show 20 until its shaders are measured
+ // Set once during device setup, before shader compilation or cache warm-up.
+ inline bool g_show20_lod_feedback{};
+ inline bool g_show20_lod_subgroups{};
+@@ -56,17 +58,18 @@ inline bool EnvOff(const char* name) {
+ 
+ inline void Configure(const char* serial) {
+     g_show20 = serial && std::strcmp(serial, "CUSA17357") == 0;
+-    g_title = serial && (std::strcmp(serial, "CUSA35521") == 0 || g_show20) &&
++    g_show21 = serial && std::strcmp(serial, "CUSA25016") == 0;
++    g_title = serial && (std::strcmp(serial, "CUSA35521") == 0 || g_show20 || g_show21) &&
+               !EnvOff("BB_SHOW23_GFX");
+     g_deep_arrays = g_title && !EnvOff("BB_SHOW23_DEEP_ARRAYS");
+-    g_large_tables = g_title && !g_show20 && !EnvOff("BB_SHOW23_TABLE1088");
++    g_large_tables = g_title && !g_show20 && !g_show21 && !EnvOff("BB_SHOW23_TABLE1088");
+     g_xfb_requested = g_title && !EnvOff("BB_SHOW23_XFB");
+     g_surface_zero = g_title && !EnvOff("BB_SHOW23_SURFACE_ZERO");
+     g_atomic_cas = g_title && !EnvOff("BB_SHOW23_ATOMIC_CAS");
+     if (g_title) {
+         std::printf("%s graphics: deep arrays %s, texture tables %s, position declaration %s, "
+                     "surface stream zeroing %s\n",
+-                    g_show20 ? "Show 20" : "Show 23", g_deep_arrays ? "as volumes" : "off", g_large_tables ? "1088 entries" : "off",
++                    g_show20 ? "Show 20" : g_show21 ? "Show 21" : "Show 23", g_deep_arrays ? "as volumes" : "off", g_large_tables ? "1088 entries" : "off",
+                     g_xfb_requested ? "requested" : "off", g_surface_zero ? "on" : "off");
+     }
+ }
+-- 
+2.50.1.windows.1
+
