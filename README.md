@@ -16,7 +16,7 @@ no game files.
 | Game files | Base game 01.00 checked: package hashes match, executable and modules are unencrypted |
 | System functions | All 655 the game imports are provided by the engine (static check; some may be stubs) |
 | Boot, menus | Intro videos, title screen, first-launch setup (favourite team, gameplay style, difficulty) and the main menu, by controller input. The attract game behind the menu runs through the lineup intro and pitches without a device loss |
-| Exhibition game | Not yet tried |
+| Exhibition game | CPU vs CPU plays (10 minutes, 28 pitches, no device loss); mostly 40-60 FPS with one slow stretch (5-15 FPS) under study. Playing by hand not yet tried |
 | Diamond Dynasty, online modes | Not available |
 
 ## Disclaimer

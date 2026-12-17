@@ -37,3 +37,14 @@
   pitches, with no device loss.
 - The frame rate in that run is not a measurement: checkpoints were on, and they slow the GPU a
   lot.
+
+## 2026-12-17: CPU vs CPU exhibition
+
+- Route: main menu, then the network-error popup that always opens offline (OK), then three
+  downs to Play Now > Exhibition. Team select starts with the controller in the middle, so both
+  teams are CPU. Accepting the stadium and the options starts the game (Rays at Dodgers by
+  default).
+- 10-minute measured run, alone, with GPU checkpoints off: 28 pitches and 7 batters, no device
+  loss. Frame rate from the first walkup: median 52, mean 43, 79% of the 3-second samples at 30
+  or more. One stretch of about 45 s fell to 5-15 FPS (cause not yet known). Shader caches were
+  warm from one earlier run.
