@@ -9,15 +9,23 @@ the Show 20 changes and the changes Show 21 needs. This repository holds those c
 patches, the scripts that build the engine and start the game, and the port notes. It contains
 no game files.
 
-## Status (early work)
+## Status
+
+**0.1.0 is a TECH DEMO.** Offline Exhibition works with CPU vs CPU.
+<!-- CONFIRM: user-controlled exhibition -->
+
+Diamond Dynasty is next and is unavailable in 0.1.0. Online modes are unavailable.
+Press **OK** when the offline main menu says "Server could not be accessed".
 
 | Area | State |
 |---|---|
-| Game files | Base game 01.00 checked: package hashes match, executable and modules are unencrypted |
-| System functions | All 655 the game imports are provided by the engine (static check; some may be stubs) |
-| Boot, menus | Intro videos, title screen, first-launch setup (favourite team, gameplay style, difficulty) and the main menu, by controller input. The attract game behind the menu runs through the lineup intro and pitches without a device loss |
-| Exhibition game | CPU vs CPU plays (10 minutes, 28 pitches, no device loss); mostly 40-60 FPS with one slow stretch (5-15 FPS) under study. Playing by hand not yet tried |
-| Diamond Dynasty, online modes | Not available |
+| Game files | Base game 01.00 verified |
+| System functions | All 655 imports are provided in a static check. Some may be stubs |
+| Boot and menus | Intro videos, title screen, controller setup and main menu work |
+| Presentation | The attract game runs through the lineup intro, walkup and pitches |
+| Offline Exhibition | CPU vs CPU ran for 10 minutes and 28 pitches without device loss. Median 52 FPS with warm shader caches, with one stretch at 5-15 FPS |
+
+Tested on one PC (Windows 11, NVIDIA RTX 5070).
 
 ## Disclaimer
 
@@ -31,9 +39,20 @@ they appear here only to say which game this port works with.
   `eboot.bin`, `PS4\`, `sce_module\` and `sce_sys\`). This project does not provide game files,
   decryption keys or tools that bypass copy protection, or explain how to get them.
 
+## Requirements
+
+- Your own legally obtained, unpacked PS4 disc dump of MLB The Show 21 (CUSA25016, base game 01.00).
+- Windows 10/11 64-bit and a Vulkan 1.3 GPU.
+
+## Play with the show-pc launcher
+
+The [show-pc launcher](https://github.com/ChronoRixun/show-pc-launcher) will add an MLB The Show 21
+tile in a future release. Choose **Setup** and select your unpacked game folder, then choose **Play**.
+<!-- CONFIRM: launcher version -->
+
 ## Build the engine
 
-Requirements: Windows 10/11 64-bit, a Vulkan 1.3 GPU, Git and
+For a manual build, install Git and
 [MSYS2](https://www.msys2.org) with the CLANG64 toolchain and libraries listed in the engine's
 README (the `pacman` line under "Building").
 
@@ -65,6 +84,7 @@ faster. Saves and shader caches are kept in `play/data/`.
 
 ## Licence
 
-The scripts and documentation in this repository are under the MIT licence (`LICENSE`). The
-engine patches modify GPL-2.0-or-later code and are under the same licence as the engine
-(see the engine's `LICENSE`).
+The scripts and documentation are under the [MIT licence](LICENSE).
+The engine patches are under [GPL-2.0-or-later](LICENSE-GPL-2.0), the licence of the
+[pinned engine](https://github.com/ChronoRixun/show24-pc/tree/show23-0.2.0).
+The fetched engine and its dependencies retain their own licence and copyright notices.
