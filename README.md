@@ -11,8 +11,7 @@ no game files.
 
 ## Status
 
-**0.1.0 is a TECH DEMO.** Offline Exhibition works with CPU vs CPU.
-<!-- CONFIRM: user-controlled exhibition -->
+**0.1.0 is a TECH DEMO.** Offline Exhibition works: play it with a controller, or watch CPU vs CPU.
 
 Diamond Dynasty is next and is unavailable in 0.1.0. Online modes are unavailable.
 Press **OK** when the offline main menu says "Server could not be accessed".
@@ -23,7 +22,7 @@ Press **OK** when the offline main menu says "Server could not be accessed".
 | System functions | All 655 imports are provided in a static check. Some may be stubs |
 | Boot and menus | Intro videos, title screen, controller setup and main menu work |
 | Presentation | The attract game runs through the lineup intro, walkup and pitches |
-| Offline Exhibition | CPU vs CPU ran for 10 minutes and 28 pitches without device loss. Median 52 FPS with warm shader caches, with one stretch at 5-15 FPS |
+| Offline Exhibition | Plays with a controller (Xbox controller, pause menu and settings overlay checked) and as CPU vs CPU, to the final box score. About 2 hours of test games without a crash. About 55-60 FPS with warm shader caches; the first games after install are slower while shaders compile |
 
 Tested on one PC (Windows 11, NVIDIA RTX 5070).
 
@@ -48,7 +47,6 @@ they appear here only to say which game this port works with.
 
 The [show-pc launcher](https://github.com/ChronoRixun/show-pc-launcher) will add an MLB The Show 21
 tile in a future release. Choose **Setup** and select your unpacked game folder, then choose **Play**.
-<!-- CONFIRM: launcher version -->
 
 ## Build the engine
 
