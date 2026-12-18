@@ -14,6 +14,8 @@ no game files.
 **0.1.0 is a TECH DEMO.** Offline Exhibition works: play it with a controller, or watch CPU vs CPU.
 
 Diamond Dynasty is next and is unavailable in 0.1.0. Online modes are unavailable.
+The 0.1.0 launcher set includes the local server part from [show20-pc](https://github.com/ChronoRixun/show20-pc)
+(the shared Diamond Dynasty server scripts). Show 21 does not use it: the game runs offline.
 Press **OK** when the offline main menu says "Server could not be accessed".
 
 | Area | State |
