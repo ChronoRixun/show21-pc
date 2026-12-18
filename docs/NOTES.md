@@ -48,3 +48,16 @@
   loss. Frame rate from the first walkup: median 52, mean 43, 79% of the 3-second samples at 30
   or more. One stretch of about 45 s fell to 5-15 FPS (cause not yet known). Shader caches were
   warm from one earlier run.
+
+## 2026-12-17: slow stretches, game title, a full game
+
+- Slow stretches (2-15 FPS for 20-45 s) had the GPU idle about 99 of every 108 ms per frame.
+  Pipelining compute packets (Show 20's switch) removed the draws' compute drains but made frames
+  slower, so it was not taken. Show 21 asks for texture LOD statistics, which went unanswered
+  ("Unimplemented IT_GET_LOD_STATS"). Patch 0019 answers them like Show 20 (512-pixel cap) and
+  handles Show 21's own reply-slot flip. `BB_SHOW21_LOD_STATS=0` turns it off. Measured 10-minute
+  CPU games, share of samples under 15 FPS: 18%, 16% and 2% without it; 9% and 0% with it.
+- Patch 0020 (from Show 20) names the running game in the settings overlay and the error dialog
+  title ("MLB The Show 21").
+- A 1-inning CPU exhibition plays to the final box score and the post-game menu: no device loss,
+  in-game median 56 FPS, 95% of samples at 30 or more.
