@@ -1,0 +1,232 @@
+From 498ffa02b65d3686f8e7386f6b49b14f06d88323 Mon Sep 17 00:00:00 2001
+From: ChronoRixun <174843372+ChronoRixun@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 08:12:33 -0600
+Subject: [PATCH 21/23] Texture sizes beyond 32 bits: count in 64 bits and
+ leave impossible textures out (from Show 24)
+
+---
+ .../renderer_vulkan/vk_rasterizer.cpp         |  7 +--
+ .../video_core/texture_cache/image_info.cpp   | 57 ++++++++++++++++---
+ .../video_core/texture_cache/image_info.h     | 15 ++++-
+ .../texture_cache/texture_cache.cpp           |  6 +-
+ gpu/shadps4/video_core/texture_cache/tile.h   | 10 ++--
+ 5 files changed, 74 insertions(+), 21 deletions(-)
+
+diff --git a/gpu/shadps4/video_core/renderer_vulkan/vk_rasterizer.cpp b/gpu/shadps4/video_core/renderer_vulkan/vk_rasterizer.cpp
+index aced4fc..197ffd7 100644
+--- a/gpu/shadps4/video_core/renderer_vulkan/vk_rasterizer.cpp
++++ b/gpu/shadps4/video_core/renderer_vulkan/vk_rasterizer.cpp
+@@ -4384,9 +4384,7 @@ Rasterizer::ImageDescCacheEntry& Rasterizer::CachedImageDescEntry(const AmdGpu::
+     if (entry.flags != flags || entry.sharp != key ||
+         BbToggle::Disabled(BbToggle::ImageDescCache)) {
+         entry.desc = VideoCore::TextureCache::ImageDesc{sharp, res};
+-        const auto& info = entry.desc.info;
+-        entry.implausible = info.size.width > 16384 || info.size.height > 16384 ||
+-                            info.guest_size == 0 || info.guest_size > (256u << 20);
++        entry.implausible = !entry.desc.info.Plausible();
+         entry.sharp = key;
+         entry.flags = flags;
+         entry.found_generation = ~0ULL;
+@@ -4586,8 +4584,7 @@ void Rasterizer::BindTextures(const Shader::Info& stage, const PreparedStage* pr
+                 // The whole texture must be mapped and of a plausible size: a stale entry can
+                 // look valid and span unmapped memory (an upload from it lost the device).
+                 auto& desc = image_desc_storage.emplace_back(entry_sharp, image_desc);
+-                if (desc.info.size.width > 16384 || desc.info.size.height > 16384 ||
+-                    desc.info.guest_size == 0 || desc.info.guest_size > (256u << 20) ||
++                if (!desc.info.Plausible() ||
+                     !memory->IsValidGpuMapping(desc.info.guest_address, desc.info.guest_size)) {
+                     image_bindings.emplace_back(VideoCore::ImageId{}, &desc);
+                     image_binding_entries.push_back(nullptr);
+diff --git a/gpu/shadps4/video_core/texture_cache/image_info.cpp b/gpu/shadps4/video_core/texture_cache/image_info.cpp
+index 48d5982..835d46a 100644
+--- a/gpu/shadps4/video_core/texture_cache/image_info.cpp
++++ b/gpu/shadps4/video_core/texture_cache/image_info.cpp
+@@ -190,7 +190,7 @@ ImageInfo::ImageInfo(const AmdGpu::Image& image, const Shader::ImageResource& de
+             }
+         }
+     }
+-    UpdateSize();
++    UpdateSizeWithinLimits(image.IsCube());
+ }
+ 
+ bool ImageInfo::IsCompatible(const ImageInfo& info) const {
+@@ -199,8 +199,43 @@ bool ImageInfo::IsCompatible(const ImageInfo& info) const {
+            num_samples == info.num_samples && num_bits == info.num_bits;
+ }
+ 
+-void ImageInfo::UpdateSize() {
+-    guest_size = 0;
++void ImageInfo::UpdateSizeWithinLimits(bool is_cube) {
++    // A stale T# (unused entries of MLB The Show 24's crowd texture table) can describe terabytes.
++    // Its size wrapped at 32 bits, so 9 GiB of layers passed for 232 MiB, the image had more layers
++    // than any card allows, and the upload read far past its staging buffer (device lost).
++    const u32 declared = resources.layers;
++    u64 bytes = UpdateSize();
++    if (bytes != 0 && bytes <= MaxBytes && declared <= AmdGpu::host_max_array_layers) {
++        return;
++    }
++    // Too many bytes: nothing of it can be trusted, one layer stays. Only too many layers (small
++    // ones): as many as the card takes.
++    oversized = bytes == 0 || bytes > MaxBytes;
++    u32 layers = oversized ? 1u : std::min(declared, AmdGpu::host_max_array_layers);
++    if (is_cube) {
++        layers = std::max(layers / 6 * 6, 6u);
++    }
++    resources.layers = layers;
++    const u64 limited = UpdateSize();
++    if (limited == 0 || limited > MaxBytes) {
++        // One layer alone is absurd: a small stand-in, there is nothing real to show.
++        size = {8, 8, 1};
++        pitch = 8;
++        resources.levels = 1;
++        UpdateSize();
++    }
++    static std::atomic<int> logged{0};
++    if (logged.fetch_add(1, std::memory_order_relaxed) < 32) {
++        std::printf("Texture cache: texture at 0x%llx declares %llu MiB in %u layers, more than can "
++                    "be real: kept %ux%u with %u layers, %u MiB\n",
++                    static_cast<unsigned long long>(guest_address),
++                    static_cast<unsigned long long>(bytes >> 20), declared, size.width, size.height,
++                    resources.layers, guest_size >> 20);
++    }
++}
++
++u64 ImageInfo::UpdateSize() {
++    u64 total = 0;
+     for (s32 mip = 0; mip < resources.levels; ++mip) {
+         u32 mip_w = pitch >> mip;
+         u32 mip_h = size.height >> mip;
+@@ -219,8 +254,9 @@ void ImageInfo::UpdateSize() {
+         }
+ 
+         auto& mip_info = mips_layout[mip];
++        size_t slice_bytes = 0;
+         if (array_mode == AmdGpu::ArrayMode::ArrayLinearAligned) {
+-            std::tie(mip_info.pitch, mip_info.height, mip_info.size) =
++            std::tie(mip_info.pitch, mip_info.height, slice_bytes) =
+                 ImageSizeLinearAligned(mip_w, mip_h, num_bits, num_samples);
+         } else if (array_mode == AmdGpu::ArrayMode::ArrayLinearGeneral) {
+             UNREACHABLE_MSG("Unhandled array mode: ArrayLinearGeneral");
+@@ -232,10 +268,10 @@ void ImageInfo::UpdateSize() {
+             mip_d += (-mip_d) & (thickness - 1);
+             if (AmdGpu::IsMacroTiled(array_mode)) {
+                 ASSERT(!props.is_block);
+-                std::tie(mip_info.pitch, mip_info.height, mip_info.size) = ImageSizeMacroTiled(
++                std::tie(mip_info.pitch, mip_info.height, slice_bytes) = ImageSizeMacroTiled(
+                     mip_w, mip_h, thickness, num_bits, num_samples, tile_mode, mip, alt_tile);
+             } else {
+-                std::tie(mip_info.pitch, mip_info.height, mip_info.size) =
++                std::tie(mip_info.pitch, mip_info.height, slice_bytes) =
+                     ImageSizeMicroTiled(mip_w, mip_h, thickness, num_bits, num_samples);
+             }
+         }
+@@ -243,10 +279,13 @@ void ImageInfo::UpdateSize() {
+             mip_info.pitch = std::max(mip_info.pitch * 4, 32u);
+             mip_info.height = std::max(mip_info.height * 4, 32u);
+         }
+-        mip_info.size *= mip_d * resources.layers;
+-        mip_info.offset = guest_size;
+-        guest_size += mip_info.size;
++        const u64 mip_bytes = u64(slice_bytes) * mip_d * resources.layers;
++        mip_info.size = static_cast<u32>(mip_bytes);
++        mip_info.offset = static_cast<u32>(total);
++        total += mip_bytes;
+     }
++    guest_size = static_cast<u32>(total);
++    return total;
+ }
+ 
+ s32 ImageInfo::MipOf(const ImageInfo& info) const {
+diff --git a/gpu/shadps4/video_core/texture_cache/image_info.h b/gpu/shadps4/video_core/texture_cache/image_info.h
+index b1f6752..545d1cd 100644
+--- a/gpu/shadps4/video_core/texture_cache/image_info.h
++++ b/gpu/shadps4/video_core/texture_cache/image_info.h
+@@ -56,7 +56,18 @@ struct ImageInfo {
+     s32 SliceOf(const ImageInfo& info, s32 mip) const;
+ 
+     bool IsCompatible(const ImageInfo& info) const;
+-    void UpdateSize();
++    /// No real texture takes more than this. Sizes beyond 4 GiB don't fit guest_size.
++    static constexpr u64 MaxBytes = 1ull << 30;
++
++    /// Fills in the mip layout and the guest size. Returns the size before it is cut to 32 bits.
++    u64 UpdateSize();
++    /// UpdateSize for a T#: keeps the image within what the host takes and 32 bits can describe.
++    void UpdateSizeWithinLimits(bool is_cube);
++    /// Whether a T# can be a real texture. One that can't leaves its binding empty.
++    bool Plausible() const {
++        return !oversized && size.width <= 16384 && size.height <= 16384 && guest_size != 0 &&
++               guest_size <= (256u << 20);
++    }
+ 
+     struct {
+         VAddr cmask_addr;
+@@ -86,6 +97,8 @@ struct ImageInfo {
+     u32 guest_size{};
+     u8 bank_swizzle{};
+     bool alt_tile{};
++    /// The T# described more than can be real; what is left is a small part of it.
++    bool oversized{};
+ 
+     VAddr stencil_addr{};
+     u32 stencil_size{};
+diff --git a/gpu/shadps4/video_core/texture_cache/texture_cache.cpp b/gpu/shadps4/video_core/texture_cache/texture_cache.cpp
+index dc445ee..2adbc67 100644
+--- a/gpu/shadps4/video_core/texture_cache/texture_cache.cpp
++++ b/gpu/shadps4/video_core/texture_cache/texture_cache.cpp
+@@ -637,7 +637,11 @@ ImageId TextureCache::ResolveDepthOverlap(const ImageInfo& requested_info, Bindi
+     if (recreate) {
+         auto new_info = requested_info;
+         new_info.resources = std::max(requested_info.resources, cache_image.info.resources);
+-        new_info.UpdateSize();
++        if (new_info.UpdateSize() > ImageInfo::MaxBytes) {
++            // The layers of the one with the size of the other: more than can be real together.
++            new_info.resources = requested_info.resources;
++            new_info.UpdateSize();
++        }
+         TraceImage(TraceReason::DepthRemake, cache_image, &new_info, int(binding));
+         const auto new_image_id = slot_images.insert(instance, runtime, slot_image_views, new_info);
+         RegisterImage(new_image_id);
+diff --git a/gpu/shadps4/video_core/texture_cache/tile.h b/gpu/shadps4/video_core/texture_cache/tile.h
+index 68c9428..d6a244d 100644
+--- a/gpu/shadps4/video_core/texture_cache/tile.h
++++ b/gpu/shadps4/video_core/texture_cache/tile.h
+@@ -303,11 +303,11 @@ constexpr std::tuple<u32, u32, size_t> ImageSizeLinearAligned(u32 pitch, u32 hei
+     const auto pitch_align = std::max(8u, 64u / ((bpp + 7) / 8));
+     auto pitch_aligned = (pitch + pitch_align - 1) & ~(pitch_align - 1);
+     const auto height_aligned = height;
+-    size_t log_sz = pitch_aligned * height_aligned * num_samples;
++    size_t log_sz = u64(pitch_aligned) * height_aligned * num_samples;
+     const auto slice_align = std::max(64u, 256u / ((bpp + 7) / 8));
+     while (log_sz % slice_align) {
+         pitch_aligned += pitch_align;
+-        log_sz = pitch_aligned * height_aligned * num_samples;
++        log_sz = u64(pitch_aligned) * height_aligned * num_samples;
+     }
+     return {pitch_aligned, height_aligned, (log_sz * bpp + 7) / 8};
+ }
+@@ -317,10 +317,10 @@ constexpr std::tuple<u32, u32, size_t> ImageSizeMicroTiled(u32 pitch, u32 height
+     const auto& [pitch_align, height_align] = micro_tile_extent;
+     auto pitch_aligned = (pitch + pitch_align - 1) & ~(pitch_align - 1);
+     const auto height_aligned = (height + height_align - 1) & ~(height_align - 1);
+-    size_t log_sz = (pitch_aligned * height_aligned * bpp * num_samples + 7) / 8;
++    size_t log_sz = (u64(pitch_aligned) * height_aligned * bpp * num_samples + 7) / 8;
+     while ((log_sz * thickness) % 256) {
+         pitch_aligned += pitch_align;
+-        log_sz = (pitch_aligned * height_aligned * bpp * num_samples + 7) / 8;
++        log_sz = (u64(pitch_aligned) * height_aligned * bpp * num_samples + 7) / 8;
+     }
+     return {pitch_aligned, height_aligned, log_sz};
+ }
+@@ -344,7 +344,7 @@ constexpr std::tuple<u32, u32, size_t> ImageSizeMacroTiled(u32 pitch, u32 height
+ 
+     const auto pitch_aligned = (pitch + pitch_align - 1) & ~(pitch_align - 1);
+     const auto height_aligned = (height + height_align - 1) & ~(height_align - 1);
+-    const auto log_sz = pitch_aligned * height_aligned * num_samples;
++    const auto log_sz = u64(pitch_aligned) * height_aligned * num_samples;
+     return {pitch_aligned, height_aligned, (log_sz * bpp + 7) / 8};
+ }
+ 
+-- 
+2.50.1.windows.1
+

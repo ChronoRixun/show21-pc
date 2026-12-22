@@ -11,10 +11,11 @@ no game files.
 
 ## Status
 
-**0.1.0 is a TECH DEMO.** Offline Exhibition works: play it with a controller, or watch CPU vs CPU.
+**0.1.1 is a TECH DEMO.** Offline Exhibition works: play it with a controller, or watch CPU vs CPU.
+0.1.1 adds one fix for a graphics crash (patch 0021); nothing else changed for players.
 
-Diamond Dynasty is next and is unavailable in 0.1.0. Online modes are unavailable.
-The 0.1.0 launcher set includes the local server part from [show20-pc](https://github.com/ChronoRixun/show20-pc)
+Diamond Dynasty is next and is unavailable in 0.1.1. Online modes are unavailable.
+The launcher set includes the local server part from [show20-pc](https://github.com/ChronoRixun/show20-pc)
 (the shared Diamond Dynasty server scripts). Show 21 does not use it: the game runs offline.
 Press **OK** when the offline main menu says "Server could not be accessed".
 
@@ -24,7 +25,7 @@ Press **OK** when the offline main menu says "Server could not be accessed".
 | System functions | All 655 imports are provided in a static check. Some may be stubs |
 | Boot and menus | Intro videos, title screen, controller setup and main menu work |
 | Presentation | The attract game runs through the lineup intro, walkup and pitches |
-| Offline Exhibition | Plays with a controller (Xbox controller, pause menu and settings overlay checked) and as CPU vs CPU, to the final box score. About 2 hours of test games without a crash. About 55-60 FPS with warm shader caches; the first games after install are slower while shaders compile |
+| Offline Exhibition | Plays with a controller (Xbox controller, pause menu and settings overlay checked) and as CPU vs CPU, to the final box score. More than 2.5 hours of test games without a crash. About 55-60 FPS with warm shader caches; the first games after install are slower while shaders compile |
 
 Tested on one PC (Windows 11, NVIDIA RTX 5070).
 

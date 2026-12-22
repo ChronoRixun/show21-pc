@@ -61,3 +61,10 @@
   title ("MLB The Show 21").
 - A 1-inning CPU exhibition plays to the final box score and the post-game menu: no device loss,
   in-game median 56 FPS, 95% of samples at 30 or more.
+- Patch 0021 (from Show 24) adds up texture sizes in 64 bits. Show 24 holds some texture descriptions of
+  several GB that no real texture has; in 32 bits their size came out small, the staging buffer was too
+  small for the copy, and the graphics card could be lost. Such textures are left out now, with a log line
+  that says "more than can be real". Neither these textures nor the crash have been seen in Show 21; it is a
+  precaution, because the code is the same. Patch 0022 is its test
+  (`ninja -C out/gpu image-limits-test`).
+- Patch 0023: `BB_JOBS=<n>` limits the build jobs on Windows, as it did on Linux.
