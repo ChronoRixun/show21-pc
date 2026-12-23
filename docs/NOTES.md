@@ -72,7 +72,8 @@
   of a typed text. 0025 warns about FSR 4 on GTX cards, on cards with less than 7680 MiB and on other cards without accelerated 8-bit dot
   products, and changes a saved FSR 4 to FSR 3.1 once. 0026 lowers manual centroid interpolation for Pascal cards and adds optional crash
   logs for GTX cards. Not tried on such cards in Show 21. With `BB_FORCE_PASCAL_INTERP=1`
-  on an RTX 5070 the game ran for 8 minutes: 51 shaders rewritten, none refused, no fault. Use a separate data folder for that: the switch
+  on an RTX 5070 the game ran for 8 minutes at Dodger Stadium: 11 different shaders rewritten, none refused, no fault. Other stadiums are
+  untested; Show 23 needed an extra case for a shader at Fenway, and that case is not in these patches. Use a separate data folder for that: the switch
   makes the shader store incompatible and it is wiped. Tests: `fsr4-guard-test`, `pascal-interp-test`.
 - Patches 0027 to 0029: the sweat surface on heads and necks in close-ups (compute shader 005abde3, marching cubes). NVIDIA cards add as if
   all lanes of a subgroup reserved the same number of slots, so some triangles were counted but never written. A compare-exchange loop
