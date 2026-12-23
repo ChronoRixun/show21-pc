@@ -68,3 +68,7 @@
   precaution, because the code is the same. Patch 0022 is its test
   (`ninja -C out/gpu image-limits-test`).
 - Patch 0023: `BB_JOBS=<n>` limits the build jobs on Windows, as it did on Linux.
+- Patches 0024 to 0026 are from Show 20. 0024 hides the restart button when `BB_RESTART_COMMAND` is not set and logs only the length
+  of a typed text. 0025 warns about FSR 4 on GTX cards, on cards with less than 7680 MiB and on other cards without accelerated 8-bit dot
+  products, and changes a saved FSR 4 to FSR 3.1 once. 0026 lowers manual centroid interpolation for Pascal cards and adds optional crash
+  logs for GTX cards. Not tried on such cards in Show 21. Tests: `fsr4-guard-test`, `pascal-interp-test`.
