@@ -1,0 +1,51 @@
+From d69de1602eef2e958f567c72cf3ec0a10e83d97a Mon Sep 17 00:00:00 2001
+From: ChronoRixun <174843372+ChronoRixun@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 19:14:49 -0600
+Subject: [PATCH 29/29] surface_fixes.h: the version shared by all titles (Show
+ 22's skinning fix off as well)
+
+---
+ gpu/shim/core/surface_fixes.h |  2 +-
+ tests/test_surface_fixes.cpp  | 12 +++++++++---
+ 2 files changed, 10 insertions(+), 4 deletions(-)
+
+diff --git a/gpu/shim/core/surface_fixes.h b/gpu/shim/core/surface_fixes.h
+index b773137..c05cdea 100644
+--- a/gpu/shim/core/surface_fixes.h
++++ b/gpu/shim/core/surface_fixes.h
+@@ -38,7 +38,7 @@ struct Title {
+ inline constexpr Title Titles[] = {
+     {"CUSA17357", "Show 20", {0x3d898518, 0xe9933429}, 0xc0971c81},
+     {"CUSA25016", "Show 21", {0x005abde3, 0}, 0x32230e29, false},
+-    {"CUSA29733", "Show 22", {0x3972e483, 0}, 0x51ca47e1},
++    {"CUSA29733", "Show 22", {0x3972e483, 0}, 0x51ca47e1, false},
+     {"CUSA35521", "Show 23", {0xcd1d7dec, 0}, 0x4f602830},
+     {"CUSA43942", "Show 24", {0xc0154687, 0}, 0x06398801},
+ };
+diff --git a/tests/test_surface_fixes.cpp b/tests/test_surface_fixes.cpp
+index eae4321..20239f9 100644
+--- a/tests/test_surface_fixes.cpp
++++ b/tests/test_surface_fixes.cpp
+@@ -44,10 +44,16 @@ int main() {
+     }
+     CHECK(!ReservesSurfaceSlots(0) && !HasInPlaceSkinning(0));
+ 
+-    // Show 21: the skinning fault has not been seen there, so the line at the start says OFF. The surface fix is on.
+-    const auto show21 = Status("CUSA25016", SurfaceOn(), SkinningOnFor("CUSA25016"));
+-    CHECK(show21 == "Sweat surface fix: on, skinning fix: OFF (Show 21)");
++    // Shows 21 and 22: the skinning fault has not been seen there, so the line at the start says OFF. The surface
++    // fix is on. In the other titles both are on.
++    const auto line_for = [](const char* serial) { return Status(serial, SurfaceOn(), SkinningOnFor(serial)); };
++    CHECK(line_for("CUSA17357") == "Sweat surface fix: on, skinning fix: on (Show 20)");
++    CHECK(line_for("CUSA25016") == "Sweat surface fix: on, skinning fix: OFF (Show 21)");
++    CHECK(line_for("CUSA29733") == "Sweat surface fix: on, skinning fix: OFF (Show 22)");
++    CHECK(line_for("CUSA35521") == "Sweat surface fix: on, skinning fix: on (Show 23)");
++    CHECK(line_for("CUSA43942") == "Sweat surface fix: on, skinning fix: on (Show 24)");
+     CHECK(!HasInPlaceSkinning(0x32230e29) && ReservesSurfaceSlots(0x005abde3));
++    CHECK(!HasInPlaceSkinning(0x51ca47e1) && ReservesSurfaceSlots(0x3972e483));
+     for (const char* value : {"1", "0"}) { // the switch still decides, in every title
+         Set("BB_SKIN_COHERENT", value);
+         for (const auto& title : Titles) {
+-- 
+2.50.1.windows.1
+

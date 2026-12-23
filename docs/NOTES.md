@@ -72,3 +72,10 @@
   of a typed text. 0025 warns about FSR 4 on GTX cards, on cards with less than 7680 MiB and on other cards without accelerated 8-bit dot
   products, and changes a saved FSR 4 to FSR 3.1 once. 0026 lowers manual centroid interpolation for Pascal cards and adds optional crash
   logs for GTX cards. Not tried on such cards in Show 21. Tests: `fsr4-guard-test`, `pascal-interp-test`.
+- Patches 0027 to 0029: the sweat surface on heads and necks in close-ups (compute shader 005abde3, marching cubes). NVIDIA cards add as if
+  all lanes of a subgroup reserved the same number of slots, so some triangles were counted but never written. A compare-exchange loop
+  fixes it. Counted in two CPU games: 631,575 of 4,284,512 triangles never written without the fix, 0 of 976,288 with it (surfaces of up to
+  892 triangles; larger ones did not come up with the fix on). `BB_SURFACE_CAS=0` turns it off. The skinning fix in the same file stays off
+  in Show 21 (`BB_SKIN_COHERENT=1` turns it on), because the fault it cures has not been seen here. Test: `surface-fixes-test`.
+- Known: gloves, shoes and catcher's gear can look blotchy or mirror-like in close-ups. The 512-pixel texture cap of patch 0019 is the likely
+  cause (shown for the shoes on the Create Team screen only).

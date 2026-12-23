@@ -1,0 +1,120 @@
+From b300e339bc96bc5f90b2899fedcc8c0778460d7a Mon Sep 17 00:00:00 2001
+From: ChronoRixun <174843372+ChronoRixun@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 19:13:39 -0600
+Subject: [PATCH 28/29] Show 21: the in-place skinning fix stays off by default
+
+The fault it cures has not been seen in Show 21. The line at every start says so;
+BB_SKIN_COHERENT=1 turns it on. The sweat surface fix is not affected.
+---
+ gpu/shim/core/surface_fixes.h | 25 +++++++++++++++++++------
+ tests/test_surface_fixes.cpp  | 19 ++++++++++++++++++-
+ 2 files changed, 37 insertions(+), 7 deletions(-)
+
+diff --git a/gpu/shim/core/surface_fixes.h b/gpu/shim/core/surface_fixes.h
+index 0d7e1ac..b773137 100644
+--- a/gpu/shim/core/surface_fixes.h
++++ b/gpu/shim/core/surface_fixes.h
+@@ -12,7 +12,8 @@
+ //    range and the same sum. BB_SURFACE_CAS=0 (or BB_SHOW23_ATOMIC_CAS=0) turns it off.
+ // 2. Skinning in place. Binding 1 reads the morph Z dword that the same invocation overwrites with
+ //    packed UVs through another binding. NVIDIA 610.88 (RTX 50) used the UVs as a position: whole
+-//    jerseys blown up. Coherent on that read cures it. BB_SKIN_COHERENT=0 turns it off.
++//    jerseys blown up. Coherent on that read cures it. BB_SKIN_COHERENT=0 turns it off. In a title
++//    where nobody has seen that fault it stays off (skinning_default); BB_SKIN_COHERENT=1 turns it on.
+ //
+ // The surface shader is also recognised by its structure, so a title without a number is fixed
+ // when the shader is translated, and says so. Shaders cached before need the number.
+@@ -31,11 +32,12 @@ struct Title {
+     const char* name;
+     u32 surface[2]; // 0: none
+     u32 skinning;
++    bool skinning_default = true; // false: the fault has not been seen in this title
+ };
+ 
+ inline constexpr Title Titles[] = {
+     {"CUSA17357", "Show 20", {0x3d898518, 0xe9933429}, 0xc0971c81},
+-    {"CUSA25016", "Show 21", {0x005abde3, 0}, 0x32230e29},
++    {"CUSA25016", "Show 21", {0x005abde3, 0}, 0x32230e29, false},
+     {"CUSA29733", "Show 22", {0x3972e483, 0}, 0x51ca47e1},
+     {"CUSA35521", "Show 23", {0xcd1d7dec, 0}, 0x4f602830},
+     {"CUSA43942", "Show 24", {0xc0154687, 0}, 0x06398801},
+@@ -50,8 +52,19 @@ inline bool SurfaceOn() {
+     return !SwitchedOff("BB_SURFACE_CAS") && !SwitchedOff("BB_SHOW23_ATOMIC_CAS") &&
+            !SwitchedOff("BB_SHOW23_GFX");
+ }
+-inline bool SkinningOn() {
+-    return !SwitchedOff("BB_SKIN_COHERENT") && !SwitchedOff("BB_SHOW23_GFX");
++inline bool SkinningOn(bool by_default = true) {
++    const char* value = std::getenv("BB_SKIN_COHERENT");
++    const bool wanted = value && *value ? value[0] != '0' : by_default;
++    return wanted && !SwitchedOff("BB_SHOW23_GFX");
++}
++/// As above, for the title that is running.
++inline bool SkinningOnFor(const char* serial) {
++    for (const auto& title : Titles) {
++        if (serial && std::strcmp(serial, title.serial) == 0) {
++            return SkinningOn(title.skinning_default);
++        }
++    }
++    return SkinningOn();
+ }
+ 
+ /// Known by its number. Used for the cache too, where only the number is known.
+@@ -68,7 +81,7 @@ inline bool ReservesSurfaceSlots(u64 shader_hash) {
+ inline bool HasInPlaceSkinning(u64 shader_hash) {
+     for (const auto& title : Titles) {
+         if (title.skinning == u32(shader_hash)) {
+-            return SkinningOn();
++            return SkinningOn(title.skinning_default);
+         }
+     }
+     return false;
+@@ -100,7 +113,7 @@ inline std::string Status(const char* serial, bool surface_on, bool skinning_on)
+            "), skinning fix: no shader number either";
+ }
+ inline void Report(const char* serial) {
+-    std::printf("%s\n", Status(serial, SurfaceOn(), SkinningOn()).c_str());
++    std::printf("%s\n", Status(serial, SurfaceOn(), SkinningOnFor(serial)).c_str());
+ }
+ 
+ } // namespace SurfaceFixes
+diff --git a/tests/test_surface_fixes.cpp b/tests/test_surface_fixes.cpp
+index 56e480a..eae4321 100644
+--- a/tests/test_surface_fixes.cpp
++++ b/tests/test_surface_fixes.cpp
+@@ -33,7 +33,8 @@ int main() {
+             CHECK(hash == 0 || numbers.insert(hash).second); // no number twice
+         }
+         CHECK(ReservesSurfaceSlots(title.surface[0]) && !HasInPlaceSkinning(title.surface[0]));
+-        CHECK(HasInPlaceSkinning(title.skinning) && !ReservesSurfaceSlots(title.skinning));
++        CHECK(HasInPlaceSkinning(title.skinning) == title.skinning_default && !ReservesSurfaceSlots(title.skinning));
++        CHECK(SkinningOnFor(title.serial) == title.skinning_default);
+         // Some titles put more into the upper half of the number.
+         CHECK(ReservesSurfaceSlots(0x1208579400000000ull | title.surface[0]));
+         const auto on = Status(title.serial, true, true);
+@@ -43,6 +44,22 @@ int main() {
+     }
+     CHECK(!ReservesSurfaceSlots(0) && !HasInPlaceSkinning(0));
+ 
++    // Show 21: the skinning fault has not been seen there, so the line at the start says OFF. The surface fix is on.
++    const auto show21 = Status("CUSA25016", SurfaceOn(), SkinningOnFor("CUSA25016"));
++    CHECK(show21 == "Sweat surface fix: on, skinning fix: OFF (Show 21)");
++    CHECK(!HasInPlaceSkinning(0x32230e29) && ReservesSurfaceSlots(0x005abde3));
++    for (const char* value : {"1", "0"}) { // the switch still decides, in every title
++        Set("BB_SKIN_COHERENT", value);
++        for (const auto& title : Titles) {
++            CHECK(HasInPlaceSkinning(title.skinning) == (value[0] == '1'));
++            CHECK(SkinningOnFor(title.serial) == (value[0] == '1'));
++        }
++    }
++    Set("BB_SKIN_COHERENT", "1");
++    Set("BB_SHOW23_GFX", "0");
++    CHECK(!HasInPlaceSkinning(0x32230e29) && !SkinningOnFor("CUSA25016"));
++    Set("BB_SHOW23_GFX", "1");
++
+     // A title nobody has added yet says so, with its serial.
+     for (const char* serial : {"CUSA99999", "", static_cast<const char*>(nullptr)}) {
+         const auto line = Status(serial, true, true);
+-- 
+2.50.1.windows.1
+
