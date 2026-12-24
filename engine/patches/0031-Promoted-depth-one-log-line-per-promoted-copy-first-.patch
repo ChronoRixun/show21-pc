@@ -1,0 +1,47 @@
+From 5322597f3b8f563aa43f4bf5f04d4a7465adae36 Mon Sep 17 00:00:00 2001
+From: ChronoRixun <174843372+ChronoRixun@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 14:55:56 -0600
+Subject: [PATCH 31/31] Promoted depth: one log line per promoted copy, first
+ 20 (the same as Show 22's)
+
+---
+ .../video_core/renderer_vulkan/vk_runtime.cpp | 23 +++++++++++++++++--
+ 1 file changed, 21 insertions(+), 2 deletions(-)
+
+diff --git a/gpu/shadps4/video_core/renderer_vulkan/vk_runtime.cpp b/gpu/shadps4/video_core/renderer_vulkan/vk_runtime.cpp
+index 3004b77..fa32da2 100644
+--- a/gpu/shadps4/video_core/renderer_vulkan/vk_runtime.cpp
++++ b/gpu/shadps4/video_core/renderer_vulkan/vk_runtime.cpp
+@@ -289,8 +289,27 @@ bool Runtime::TransferImage(VideoCore::Image& image, const VideoCore::Buffer& bu
+             if (copy.imageSubresource.aspectMask == vk::ImageAspectFlagBits::eStencil) {
+                 // The separate stencil plane is one byte in both representations.
+                 TransferNativeImage(image, buffer, std::span{&copy, 1}, upload);
+-            } else if (!TransferPromotedDepth(image, buffer, copy, upload)) {
+-                return false;
++            } else {
++                // One line per promoted depth copy (first 20): with the repair off this copy would move 4 bytes per
++                // point where the guest reserved 2. Seen in a game load = the lost-card lead holds (Show 24's idea).
++                static std::atomic<u32> promoted_reports{};
++                if (promoted_reports.fetch_add(1, std::memory_order_relaxed) < 20) {
++                    const u64 two = BufferImageCopySize(copy, vk::Format::eD16Unorm);
++                    const u64 four = BufferImageCopySize(copy, image.backing->image.image_ci.format);
++                    std::printf("Promoted depth copy: %s guest 0x%llx %ux%u stored %s mip %u, buffer %llu bytes at "
++                                "%llu: %llu bytes at 2 per point, %llu at 4; 4 would pass the buffer's end: %s\n",
++                                upload ? "upload" : "download",
++                                static_cast<unsigned long long>(image.info.guest_address), image.info.size.width,
++                                image.info.size.height, vk::to_string(image.backing->image.image_ci.format).c_str(),
++                                copy.imageSubresource.mipLevel, static_cast<unsigned long long>(buffer.SizeBytes()),
++                                static_cast<unsigned long long>(copy.bufferOffset), static_cast<unsigned long long>(two),
++                                static_cast<unsigned long long>(four),
++                                copy.bufferOffset + four > buffer.SizeBytes() ? "YES" : "no");
++                    std::fflush(stdout);
++                }
++                if (!TransferPromotedDepth(image, buffer, copy, upload)) {
++                    return false;
++                }
+             }
+         }
+     } else {
+-- 
+2.50.1.windows.1
+

@@ -81,6 +81,11 @@
   fixes it. Counted in two CPU games: 631,575 of 4,284,512 triangles never written without the fix, 0 of 976,288 with it (surfaces of up to
   892 triangles; larger ones did not come up with the fix on). `BB_SURFACE_CAS=0` turns it off. The skinning fix in the same file stays off
   in Show 21 (`BB_SKIN_COHERENT=1` turns it on), because the fault it cures has not been seen here. Test: `surface-fixes-test`.
+- Patches 0030 and 0031: depth images with 16 bits of depth plus stencil (D16UnormS8Uint). Graphics cards without that format, our
+  RTX 50 cards among them, keep them in a wider one with 4 bytes per point. A copy to or from a buffer then moved 4 bytes per point
+  where the game had reserved 2, and so ran past its part of the buffer. The repair existed for Show 20 only; it now covers Show 21:
+  such copies move 2 bytes per point and are checked against the buffer. Each one (the first 20) leaves a line "Promoted depth copy"
+  in the log. Found in Show 22; not seen in Show 21's offline game so far.
 - Known: gloves, shoes and catcher's gear can look blotchy or mirror-like in close-ups.
 - Known: with a controlled batter the frame rate falls to about 27 FPS (Exhibition at Dodger Stadium, RTX 5070, 5-second windows with the batter's
   camera). The time goes into recording about 3,700 draws and 3,000 compute jobs per frame.

@@ -11,12 +11,11 @@ no game files.
 
 ## Status
 
-**0.1.1 is a TECH DEMO.** Offline Exhibition works: play it with a controller, or watch CPU vs CPU.
-0.1.1 brings a precaution against a graphics crash, sweat that is drawn completely on NVIDIA cards, a log
-without the text you type, a warning about FSR 4 on slower cards and a fix for GTX 10 cards (untested on a real one).
-Details are in the [release notes](https://github.com/ChronoRixun/show21-pc/releases/tag/set-v0.1.1).
+**0.1.2 is a TECH DEMO.** Offline Exhibition works: play it with a controller, or watch CPU vs CPU.
+0.1.2 fixes one mistake that could make the graphics card stop responding.
+Details are in the [release notes](https://github.com/ChronoRixun/show21-pc/releases/tag/set-v0.1.2).
 
-Diamond Dynasty is next and is unavailable in 0.1.1. Online modes are unavailable.
+Diamond Dynasty is next and is unavailable in 0.1.2. Online modes are unavailable.
 The launcher set includes the local server part from [show20-pc](https://github.com/ChronoRixun/show20-pc)
 (the shared Diamond Dynasty server scripts). Show 21 does not use it: the game runs offline.
 Press **OK** when the offline main menu says "Server could not be accessed".

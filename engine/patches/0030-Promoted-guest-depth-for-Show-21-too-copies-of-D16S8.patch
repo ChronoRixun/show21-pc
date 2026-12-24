@@ -1,0 +1,179 @@
+From cf6961c9819a680dc9910658a932007f904e04e4 Mon Sep 17 00:00:00 2001
+From: ChronoRixun <174843372+ChronoRixun@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 14:55:56 -0600
+Subject: [PATCH 30/31] Promoted guest depth for Show 21 too: copies of D16S8
+ kept as a wider format are converted to 2 bytes per point and checked against
+ the buffer, with a desk test (the same change as Show 22's)
+
+---
+ gpu/CMakeLists.txt                            |  4 ++
+ .../renderer_vulkan/vk_depth_copy.h           | 38 +++++++++++++++++
+ .../renderer_vulkan/vk_depth_transfer.cpp     | 13 +++---
+ .../video_core/renderer_vulkan/vk_runtime.cpp |  4 +-
+ tests/test_promoted_depth_copy.cpp            | 41 +++++++++++++++++++
+ 5 files changed, 91 insertions(+), 9 deletions(-)
+ create mode 100644 gpu/shadps4/video_core/renderer_vulkan/vk_depth_copy.h
+ create mode 100644 tests/test_promoted_depth_copy.cpp
+
+diff --git a/gpu/CMakeLists.txt b/gpu/CMakeLists.txt
+index 6d2e6b1..d5f4fbc 100644
+--- a/gpu/CMakeLists.txt
++++ b/gpu/CMakeLists.txt
+@@ -339,6 +339,10 @@ add_executable(fsr4-guard-test EXCLUDE_FROM_ALL ../tests/test_fsr4_guard.cpp
+ target_include_directories(fsr4-guard-test PRIVATE shim)
+ target_compile_options(fsr4-guard-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+ 
++add_executable(promoted-depth-copy-test EXCLUDE_FROM_ALL ../tests/test_promoted_depth_copy.cpp)  # header-only, no GPU
++target_include_directories(promoted-depth-copy-test PRIVATE shadps4)
++target_link_libraries(promoted-depth-copy-test PRIVATE Vulkan::Headers)
++
+ add_executable(pascal-interp-test EXCLUDE_FROM_ALL ../tests/test_pascal_interpolation.cpp
+     ../tests/test_gpu_runtime_stubs.cpp)
+ target_include_directories(pascal-interp-test PRIVATE shim shadps4 third_party/gcn/include)
+diff --git a/gpu/shadps4/video_core/renderer_vulkan/vk_depth_copy.h b/gpu/shadps4/video_core/renderer_vulkan/vk_depth_copy.h
+new file mode 100644
+index 0000000..48c4ca0
+--- /dev/null
++++ b/gpu/shadps4/video_core/renderer_vulkan/vk_depth_copy.h
+@@ -0,0 +1,38 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++
++#include <cstdint>
++#include <vulkan/vulkan.hpp>
++
++namespace Vulkan::DepthCopy {
++
++// A guest D16S8 depth image that the card cannot hold as D16UnormS8Uint is stored as D24S8 or D32S8. Copies of it to
++// or from guest memory must move 2 bytes per point (the guest's layout), so they are measured as D16Unorm; measured
++// with the stored format they need twice the bytes the guest reserved and run past the buffer (Shows 20 and 22).
++inline bool Promoted(bool enabled, uint32_t guest_bits, vk::Format guest, vk::Format stored) {
++    return enabled && guest_bits == 16 && guest == vk::Format::eD16UnormS8Uint &&
++           (stored == vk::Format::eD24UnormS8Uint || stored == vk::Format::eD32SfloatS8Uint);
++}
++
++// The format a copy of this image is measured with (bytes per point of the depth plane).
++inline vk::Format MeasureFormat(bool enabled, uint32_t guest_bits, vk::Format guest, vk::Format stored) {
++    return Promoted(enabled, guest_bits, guest, stored) ? vk::Format::eD16Unorm : stored;
++}
++
++// Bytes per point of a buffer copy of the depth plane in this format.
++inline uint32_t DepthPlaneBytes(vk::Format format) {
++    switch (format) {
++    case vk::Format::eD16Unorm:
++    case vk::Format::eD16UnormS8Uint:
++        return 2;
++    case vk::Format::eD24UnormS8Uint:
++    case vk::Format::eX8D24UnormPack32:
++    case vk::Format::eD32Sfloat:
++    case vk::Format::eD32SfloatS8Uint:
++        return 4;
++    default:
++        return 0;
++    }
++}
++
++} // namespace Vulkan::DepthCopy
+diff --git a/gpu/shadps4/video_core/renderer_vulkan/vk_depth_transfer.cpp b/gpu/shadps4/video_core/renderer_vulkan/vk_depth_transfer.cpp
+index 5fadc22..be90fec 100644
+--- a/gpu/shadps4/video_core/renderer_vulkan/vk_depth_transfer.cpp
++++ b/gpu/shadps4/video_core/renderer_vulkan/vk_depth_transfer.cpp
+@@ -9,6 +9,7 @@
+ #include "video_core/host_shaders/depth_plane_transfer_comp.h"
+ #include "video_core/renderer_vulkan/vk_instance.h"
+ #include "video_core/renderer_vulkan/vk_runtime.h"
++#include "video_core/renderer_vulkan/vk_depth_copy.h"
+ #include "video_core/renderer_vulkan/vk_scheduler.h"
+ #include "video_core/renderer_vulkan/vk_shader_util.h"
+ 
+@@ -20,13 +21,11 @@ struct DepthRegion {
+ } // namespace
+ 
+ bool Runtime::PromotedGuestDepth(const VideoCore::Image& image) const {
+-    if (!Show23Gfx::g_show20 || image.info.num_bits != 16 ||
+-        image.info.pixel_format != vk::Format::eD16UnormS8Uint ||
+-        !image.backing) {
+-        return false;
+-    }
+-    const auto format = image.backing->image.image_ci.format;
+-    return format == vk::Format::eD24UnormS8Uint || format == vk::Format::eD32SfloatS8Uint;
++    // Show 21 as well (12-24, the same change as Show 22's): cards without D16UnormS8Uint (RTX 50 series) keep it as a wider format, and a
++    // copy to a buffer sized for 2 bytes per point then wrote past it (Show 20 11-25/26; Show 23/24 have no condition).
++    return image.backing &&
++           DepthCopy::Promoted(Show23Gfx::g_show20 || Show23Gfx::g_show21, image.info.num_bits,
++                               image.info.pixel_format, image.backing->image.image_ci.format);
+ }
+ 
+ bool Runtime::CanCopyGuestDepth(const VideoCore::Image& image) const {
+diff --git a/gpu/shadps4/video_core/renderer_vulkan/vk_runtime.cpp b/gpu/shadps4/video_core/renderer_vulkan/vk_runtime.cpp
+index 168113d..3004b77 100644
+--- a/gpu/shadps4/video_core/renderer_vulkan/vk_runtime.cpp
++++ b/gpu/shadps4/video_core/renderer_vulkan/vk_runtime.cpp
+@@ -111,7 +111,7 @@ static u64 BufferImageCopySize(const vk::BufferImageCopy& copy, const vk::Format
+ 
+ bool Runtime::GuestCopyFits(const VideoCore::Image& image, const vk::BufferImageCopy& copy,
+                             u64 available) const {
+-    if (!Show23Gfx::g_show20) {
++    if (!(Show23Gfx::g_show20 || Show23Gfx::g_show21)) {
+         return true;
+     }
+     const auto format = PromotedGuestDepth(image) ? vk::Format::eD16Unorm :
+@@ -276,7 +276,7 @@ bool Runtime::TransferImage(VideoCore::Image& image, const VideoCore::Buffer& bu
+     if (promoted && !CanCopyGuestDepth(image)) {
+         return false;
+     }
+-    if (Show23Gfx::g_show20) {
++    if (Show23Gfx::g_show20 || Show23Gfx::g_show21) {
+         for (const auto& copy : copies) {
+             if (copy.bufferOffset > buffer.SizeBytes() ||
+                 !GuestCopyFits(image, copy, buffer.SizeBytes() - copy.bufferOffset)) {
+diff --git a/tests/test_promoted_depth_copy.cpp b/tests/test_promoted_depth_copy.cpp
+new file mode 100644
+index 0000000..9b92418
+--- /dev/null
++++ b/tests/test_promoted_depth_copy.cpp
+@@ -0,0 +1,41 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++// Desk test (12-24): a guest D16S8 depth image stored as D24S8/D32S8 (RTX 50 cards lack D16UnormS8Uint) must be
++// measured at 2 bytes per point, so its copy fits the buffer the guest reserved. With the repair off (as Show 22 had
++// it: Show 20 only), the measure is 4 bytes per point and the copy needs twice the room: past the end of the buffer.
++#include <cstdio>
++#include "video_core/renderer_vulkan/vk_depth_copy.h"
++
++using namespace Vulkan::DepthCopy;
++
++static int failures = 0, checks = 0;
++static void expect(bool ok, const char* what) {
++    ++checks;
++    if (!ok) {
++        ++failures;
++        std::printf("FAIL: %s\n", what);
++    }
++}
++
++int main() {
++    const vk::Format guest = vk::Format::eD16UnormS8Uint;
++    for (const vk::Format stored : {vk::Format::eD24UnormS8Uint, vk::Format::eD32SfloatS8Uint}) {
++        for (const unsigned size : {64u, 512u, 1024u, 2048u}) {
++            const unsigned long long guest_bytes = 2ull * size * size;             // what the guest reserved
++            const auto on = MeasureFormat(true, 16, guest, stored);
++            const auto off = MeasureFormat(false, 16, guest, stored);
++            expect(on == vk::Format::eD16Unorm, "repair on: measured as D16Unorm");
++            expect(DepthPlaneBytes(on) * 1ull * size * size == guest_bytes, "repair on: the copy fits exactly");
++            expect(off == stored, "repair off: measured with the stored format");
++            expect(DepthPlaneBytes(off) * 1ull * size * size == 2 * guest_bytes,
++                   "repair off: the copy needs twice the reserved bytes (the overrun)");
++        }
++    }
++    // Images that are not promoted keep their own format.
++    expect(MeasureFormat(true, 16, guest, vk::Format::eD16UnormS8Uint) == vk::Format::eD16UnormS8Uint,
++           "a supported D16S8 stays D16S8");
++    expect(MeasureFormat(true, 32, vk::Format::eD32Sfloat, vk::Format::eD32Sfloat) == vk::Format::eD32Sfloat,
++           "32-bit depth unchanged");
++    expect(!Promoted(true, 16, vk::Format::eR16Unorm, vk::Format::eD32SfloatS8Uint), "colour formats never promoted");
++    std::printf("Promoted depth copy: %d checks, %d failures\n", checks, failures);
++    return failures ? 1 : 0;
++}
+-- 
+2.50.1.windows.1
+
