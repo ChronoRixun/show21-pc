@@ -1,0 +1,257 @@
+From b24bd118d6835e8bdc8b4c24d27e28c0137ab896 Mon Sep 17 00:00:00 2001
+From: ChronoRixun <174843372+ChronoRixun@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 16:23:34 -0600
+Subject: [PATCH] Show 22: per-title local sign-in; add CUSA29733 (trust record 0x21b944b), --show22-local-ca
+
+(cherry picked from commit 657701c615dd268c200706db1cea72ed197b0043)
+---
+ gpu/bbgpu.h                |   2 +
+ gpu/bbnet/show23_local.cpp | 117 +++++++++++++++++++++++++++----------
+ src/probe.c                |  10 +++-
+ 3 files changed, 94 insertions(+), 35 deletions(-)
+
+diff --git a/gpu/bbgpu.h b/gpu/bbgpu.h
+index efe857c..8fffdc8 100644
+--- a/gpu/bbgpu.h
++++ b/gpu/bbgpu.h
+@@ -51,9 +51,11 @@ void bbgpu_trophy_notify(int grade, const char *game, const char *name, const vo
+  * request: --show23-local-ca was given (0 ok). verify: title, eboot.bin and preparation record,
+  * exits on mismatch. install_trust: the local CA into the main image's trust record. */
+ int show23_local_request(const char *ca_path);
++int show22_local_request(const char *ca_path); /* MLB The Show 22 (CUSA29733 1.00), same local path */
+ int show23_local_requested(void);
+ void show23_local_login_seen(void);
+ void show23_local_verify(const char *app0, const char *boot_file, const char *serial, const char *app_ver);
++uint64_t show23_local_trust_offset(void); /* active title's embedded trust-record offset */
+ void show23_local_install_trust(unsigned char *image, uint64_t bytes_from_record);
+ int show20_local_requested(void);
+ int show20_local_configure(const char *eboot, const char *boot_file, const char *serial,
+diff --git a/gpu/bbnet/show23_local.cpp b/gpu/bbnet/show23_local.cpp
+index e8476da..5ddf523 100644
+--- a/gpu/bbnet/show23_local.cpp
++++ b/gpu/bbnet/show23_local.cpp
+@@ -41,18 +41,47 @@
+ #include "core/libraries/system/userservice.h"
+ 
+ namespace {
+-constexpr const char* Title = "CUSA35521";
+-constexpr const char* Version = "01.00";
+-constexpr u64 MainSize = 38785273;
+-constexpr std::array<u8, 32> MainSha256 = {
+-    0x78, 0x85, 0x8c, 0x91, 0xee, 0x74, 0xe6, 0x90, 0x56, 0xc8, 0x00, 0x0c, 0xb5, 0x4d, 0x34, 0x51,
+-    0xb2, 0xd7, 0x38, 0xb9, 0xb9, 0xd3, 0xd8, 0x9c, 0x00, 0x6b, 0x70, 0x4b, 0xe3, 0xec, 0x3a, 0xa1,
++// A near-null script-operand read guarded at boot: the faulting `mov r32,[mem]` instruction at
++// this main-image offset, where `operand` is the ModRM byte after 0x8b. The destination register
++// is (operand >> 3) & 7 and is zeroed so the read continues. These offsets are per title.
++struct GuardSite {
++    u64 offset;
++    u8 operand;
+ };
+-constexpr const char* MainSha256Hex =
+-    "78858c91ee74e69056c8000cb54d3451b2d738b9b9d3d89c006b704be3ec3aa1";
+-// The game's embedded trust record (a PEM block) at this main-image offset; the main eboot sits
+-// at image offset 0 in a linked boot image (scripts/link_modules.py).
+-constexpr u64 TrustRecordOffset = 0x1f38703;
++constexpr GuardSite Show23Guards[] = {
++    {0xa3d1fb, 0x07}, {0xa3d219, 0x09}, {0xa3d23b, 0x1f},
++};
++// A supported local title: metadata, the on-disk eboot (size + SHA-256), the embedded trust
++// record's offset in the linked main image (scripts/link_modules.py maps the main module from 0,
++// so a boot-linked.bin file offset equals this image offset), the session host that resolves to
++// loopback, and the script-operand guard sites found for that title's main image.
++struct Profile {
++    const char* title;
++    const char* version;
++    u64 main_size;
++    std::array<u8, 32> main_sha256;
++    const char* main_sha256_hex;
++    u64 trust_record_offset;
++    const char* session_host;
++    const GuardSite* guards;
++    size_t guard_count;
++};
++constexpr Profile Profiles[] = {
++    {"CUSA35521", "01.00", 38785273,
++     {0x78, 0x85, 0x8c, 0x91, 0xee, 0x74, 0xe6, 0x90, 0x56, 0xc8, 0x00, 0x0c, 0xb5, 0x4d, 0x34, 0x51,
++      0xb2, 0xd7, 0x38, 0xb9, 0xb9, 0xd3, 0xd8, 0x9c, 0x00, 0x6b, 0x70, 0x4b, 0xe3, 0xec, 0x3a, 0xa1},
++     "78858c91ee74e69056c8000cb54d3451b2d738b9b9d3d89c006b704be3ec3aa1",
++     0x1f38703, "production.mlb23.mlbtheshow.net", Show23Guards, std::size(Show23Guards)},
++    // MLB The Show 22 (CUSA29733 01.00). Trust record = the self-signed MlbTheShow root CA
++    // (reports/show22/dd-server/p1-runtime-notes.md). Its guard sites are unknown until a first
++    // boot with the Show 22 CA shows where the 1.00 online scripts fault; empty until then.
++    {"CUSA29733", "01.00", 38000697,
++     {0xe1, 0x2d, 0x9c, 0x75, 0x53, 0x85, 0x94, 0x87, 0x76, 0xb5, 0xc7, 0xaf, 0x88, 0x85, 0x2a, 0x9b,
++      0x9f, 0xdd, 0x35, 0x6a, 0x94, 0xa4, 0x61, 0xc7, 0xb8, 0x33, 0x22, 0x58, 0xbe, 0x3f, 0xfe, 0xae},
++     "e12d9c755385948776b5c7af88852a9b9fdd356a94a461c7b8332258be3ffeae",
++     0x21b944b, "production.mlb22.mlbtheshow.net", nullptr, 0},
++};
++const Profile* current = &Profiles[0];
+ constexpr std::string_view Marker = "-----BEGIN CERTIFICATE-----";
+ 
+ std::filesystem::path local_ca;
+@@ -112,8 +141,13 @@ LONG WINAPI ScriptOperandGuard(EXCEPTION_POINTERS* info) {
+     }
+     auto& ctx = *info->ContextRecord;
+     const u64 offset = ctx.Rip - base;
+-    const u8 operand = offset == 0xa3d1fb ? 0x07 : offset == 0xa3d219 ? 0x09
+-                     : offset == 0xa3d23b ? 0x1f : 0;
++    u8 operand = 0;
++    for (size_t i = 0; i < current->guard_count; ++i) {
++        if (current->guards[i].offset == offset) {
++            operand = current->guards[i].operand;
++            break;
++        }
++    }
+     u8 instruction[2]{};
+     SIZE_T got{};
+     if (!operand ||
+@@ -122,13 +156,10 @@ LONG WINAPI ScriptOperandGuard(EXCEPTION_POINTERS* info) {
+         got != sizeof(instruction) || instruction[0] != 0x8b || instruction[1] != operand) {
+         return EXCEPTION_CONTINUE_SEARCH;
+     }
+-    if (operand == 0x07) {
+-        ctx.Rax = 0;
+-    } else if (operand == 0x09) {
+-        ctx.Rcx = 0;
+-    } else {
+-        ctx.Rbx = 0;
+-    }
++    // Zero the destination register of `mov r32, [mem]`: the ModRM reg field (bits 3-5).
++    DWORD64* const regs[8] = {&ctx.Rax, &ctx.Rcx, &ctx.Rdx, &ctx.Rbx,
++                              &ctx.Rsp, &ctx.Rbp, &ctx.Rsi, &ctx.Rdi};
++    *regs[(operand >> 3) & 7] = 0;
+     ctx.Rip += sizeof(instruction);
+     static std::atomic<unsigned> reported{};
+     if (reported.fetch_add(1) < 8) {
+@@ -160,7 +191,7 @@ bool ResolveLoopback(std::string_view host, u32& address) {
+         return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c;
+     });
+     if (name == "localhost" || name == "production.mlb.mlbtheshow.net" ||
+-        name == "production.mlb23.mlbtheshow.net") {
++        name == current->session_host) {
+         address = htonl(INADDR_LOOPBACK);
+         return true;
+     }
+@@ -188,6 +219,17 @@ extern "C" int show23_local_request(const char* ca_path) {
+     return 0;
+ }
+ 
++// MLB The Show 22 uses the same local path; the title is chosen at verify time from the boot
++// serial and version, so this just records the local CA like the Show 23 flag.
++extern "C" int show22_local_request(const char* ca_path) {
++    return show23_local_request(ca_path);
++}
++
++// The active title's embedded trust-record offset, for the loader's segment lookup.
++extern "C" uint64_t show23_local_trust_offset(void) {
++    return current->trust_record_offset;
++}
++
+ namespace Libraries::Np::NpManager {
+ void Show23LocalLoginSeen();
+ }
+@@ -207,13 +249,23 @@ extern "C" void show23_local_verify(const char* app0, const char* boot_file, con
+     if (!requested) {
+         return;
+     }
+-    if (!app0 || !boot_file || !serial || !app_ver || std::strcmp(serial, Title) != 0 ||
+-        std::strcmp(app_ver, Version) != 0) {
+-        Refuse("local mode needs --app0 with CUSA35521 version 01.00");
++    if (!app0 || !boot_file || !serial || !app_ver) {
++        Refuse("local mode needs --app0 with a supported title version 01.00");
++    }
++    const Profile* match = nullptr;
++    for (const auto& p : Profiles) {
++        if (std::strcmp(serial, p.title) == 0 && std::strcmp(app_ver, p.version) == 0) {
++            match = &p;
++            break;
++        }
++    }
++    if (!match) {
++        Refuse("local mode needs --app0 with CUSA35521 or CUSA29733 version 01.00");
+     }
++    current = match;
+     const std::filesystem::path game{app0};
+     std::array<u8, 32> digest{};
+-    if (!HashFile(game / "eboot.bin", MainSize, digest) || digest != MainSha256) {
++    if (!HashFile(game / "eboot.bin", current->main_size, digest) || digest != current->main_sha256) {
+         Refuse("unsupported main executable; the version 1.00 eboot.bin is required");
+     }
+     const auto analysis_path = std::filesystem::path{boot_file}.parent_path() / "analysis.json";
+@@ -223,12 +275,13 @@ extern "C" void show23_local_verify(const char* app0, const char* boot_file, con
+     }
+     const auto analysis = nlohmann::json::parse(analysis_file, nullptr, false);
+     if (analysis.is_discarded() || !analysis.is_object() ||
+-        analysis.value("source_sha256", std::string{}) != MainSha256Hex ||
+-        analysis.value("source_bytes", u64{0}) != MainSize) {
++        analysis.value("source_sha256", std::string{}) != current->main_sha256_hex ||
++        analysis.value("source_bytes", u64{0}) != current->main_size) {
+         Refuse("the boot image was not prepared from the version 1.00 eboot.bin");
+     }
+     verified = true;
+-    std::printf("Show 23 local: CUSA35521 01.00 executable verified (size and SHA-256)\n");
++    std::printf("Show 23 local: %s %s executable verified (size and SHA-256)\n", current->title,
++                current->version);
+ }
+ 
+ // After the image is read and relocated, before its pages are protected. bytes_from_record is
+@@ -265,7 +318,7 @@ extern "C" void show23_local_install_trust(unsigned char* image, uint64_t bytes_
+             Refuse("unexpected data after the public CA");
+         }
+     }
+-    auto* target = image + TrustRecordOffset;
++    auto* target = image + current->trust_record_offset;
+     const size_t limit = static_cast<size_t>(std::min<u64>(bytes_from_record, max_record));
+     std::string original;
+     while (original.size() < limit) {
+@@ -295,9 +348,9 @@ extern "C" void show23_local_install_trust(unsigned char* image, uint64_t bytes_
+     AddVectoredExceptionHandler(1, ScriptOperandGuard);
+     // The loader's code patches (red zone, CPU features) run before this; if one moved a
+     // guarded instruction into a thunk, the guard cannot recognise it there.
+-    for (const auto& [offset, operand] : {std::pair<u64, u8>{0xa3d1fb, 0x07},
+-                                          std::pair<u64, u8>{0xa3d219, 0x09},
+-                                          std::pair<u64, u8>{0xa3d23b, 0x1f}}) {
++    for (size_t i = 0; i < current->guard_count; ++i) {
++        const u64 offset = current->guards[i].offset;
++        const u8 operand = current->guards[i].operand;
+         if (image[offset] != 0x8b || image[offset + 1] != operand) {
+             std::printf("Show 23 local: warning: guarded instruction at +0x%llx was rewritten by a "
+                         "loader patch; the script operand guard will not see it\n",
+diff --git a/src/probe.c b/src/probe.c
+index 10de778..b77e0d5 100644
+--- a/src/probe.c
++++ b/src/probe.c
+@@ -1530,6 +1530,9 @@ int main(int argc, char **argv) {
+         else if (!strcmp(argv[i], "--show23-local-ca") && i+1<argc) {
+             if (show23_local_request(argv[++i])) { fprintf(stderr, "--show23-local-ca: CA file not found\n"); return 1; }
+         }
++        else if (!strcmp(argv[i], "--show22-local-ca") && i+1<argc) {
++            if (show22_local_request(argv[++i])) { fprintf(stderr, "--show22-local-ca: CA file not found\n"); return 1; }
++        }
+         else { fprintf(stderr, "Unknown option: %s\n", argv[i]); return 1; }
+     }
+     if (argc < 2) {
+@@ -1589,7 +1592,7 @@ int main(int argc, char **argv) {
+         if (show20_local_configure(eboot,argv[1],serial,version,patch_file!=NULL,has_show20_update)) return 1;
+         if (has_show20_update) printf("Show 20 update: APP_VER=%s, update-first app0 mounted\n",version);
+         bbnet_configure(app0,serial,title,version);
+-        show23_local_verify(app0,argv[1],serial,version); /* exits unless CUSA35521 1.00 verified */
++        show23_local_verify(app0,argv[1],serial,version); /* exits unless CUSA35521/CUSA29733 1.00 verified */
+     } else if (show20_local_configure(NULL,argv[1],NULL,NULL,patch_file!=NULL,0)) return 1;
+     if (show23_local_requested() && (!app0 || patch_file)) {
+         fprintf(stderr, "MLB The Show 23: local mode needs --app0 and cannot use --patches\n");
+@@ -1845,8 +1848,9 @@ int main(int argc, char **argv) {
+         cpu_patch_image(image, size, (const uint64_t (*)[2])code, n);
+     }
+     if (show23_local_requested()) {
+-        /* show23-online-spike: the local CA replaces the game's trust record (main at offset 0). */
+-        const uint64_t record=0x1f38703;
++        /* show23-online-spike: the local CA replaces the game's trust record (main at offset 0).
++         * The offset is per title (set by show23_local_verify). */
++        const uint64_t record=show23_local_trust_offset();
+         uint64_t available=0;
+         for (uint64_t i=0;i<ns;++i)
+             if (segments[i].address<=record && record-segments[i].address<segments[i].size)
+-- 
+2.50.1.windows.1
+

@@ -1,0 +1,263 @@
+[
+  {
+    "id": 522011,
+    "name": "Legends and 1st to 4th Inning Boss Choice Pack",
+    "texture": "CPACK_XP_NOSTALGIA",
+    "source": "base",
+    "cost": 0,
+    "description": "Legends and 1st to 4th Inning bosses: choose 1 you do not own yet. 5,000 Stubs if you own them all.",
+    "partial_pool": true,
+    "plain_pictures": true,
+    "owned_stubs": 5000,
+    "legends": [
+      "Lou Gehrig",
+      "Mickey Mantle",
+      "Hank Aaron",
+      "Pedro Martinez",
+      "Johnny Bench",
+      "Mike Schmidt",
+      "Stan Musial",
+      "Bob Gibson",
+      "Mariano Rivera",
+      "Walter Johnson"
+    ],
+    "rounds": [
+      {
+        "picks": 1,
+        "options": [
+          43235,
+          42395,
+          43234,
+          46950,
+          46951,
+          39275,
+          47424,
+          48069,
+          47925,
+          47926
+        ]
+      }
+    ]
+  },
+  {
+    "id": 522012,
+    "name": "Legends and 5th to 8th Inning Boss Choice Pack",
+    "texture": "CPACK_XP_NOSTALGIA",
+    "source": "base",
+    "cost": 0,
+    "description": "Legends and 5th to 8th Inning bosses: choose 1 you do not own yet. 5,000 Stubs if you own them all.",
+    "partial_pool": true,
+    "plain_pictures": true,
+    "owned_stubs": 5000,
+    "legends": [
+      "Willie Mays",
+      "Nolan Ryan",
+      "Rickey Henderson",
+      "Mike Piazza",
+      "Greg Maddux",
+      "Frank Thomas",
+      "Roberto Clemente",
+      "Joe Morgan",
+      "Dennis Eckersley",
+      "Ernie Banks"
+    ],
+    "rounds": [
+      {
+        "picks": 1,
+        "options": [
+          28825,
+          48187,
+          48094,
+          43138,
+          48499,
+          46868,
+          48745,
+          37605,
+          48873,
+          48874,
+          48875
+        ]
+      }
+    ]
+  },
+  {
+    "id": 522013,
+    "name": "Legends and 9th and 10th Inning Boss Choice Pack",
+    "texture": "CPACK_XP_NOSTALGIA",
+    "source": "base",
+    "cost": 0,
+    "description": "Legends and 9th and 10th Inning bosses: choose 1 you do not own yet. 5,000 Stubs if you own them all.",
+    "partial_pool": true,
+    "plain_pictures": true,
+    "owned_stubs": 5000,
+    "legends": [
+      "Ken Griffey Jr.",
+      "Jackie Robinson",
+      "Chipper Jones",
+      "Cal Ripken Jr."
+    ],
+    "rounds": [
+      {
+        "picks": 1,
+        "options": [
+          28820,
+          49031,
+          49027,
+          49150
+        ]
+      }
+    ]
+  },
+  {
+    "id": 522014,
+    "name": "Final Boss Pack",
+    "texture": "CPACK_XP_HIGHDIAMOND",
+    "source": "base",
+    "cost": 0,
+    "description": "The final boss: Babe Ruth. 5,000 Stubs if he is already yours.",
+    "partial_pool": true,
+    "plain_pictures": true,
+    "owned_stubs": 5000,
+    "legends": [
+      "Babe Ruth"
+    ],
+    "rounds": [
+      {
+        "picks": 1,
+        "options": []
+      }
+    ]
+  },
+  {
+    "id": 621100,
+    "name": "AL East The 42 Choice Pack",
+    "description": "Choose an unowned AL East boss or earn 500 Stubs when you own all five.",
+    "cost": 0,
+    "texture": "CPACK_42_DIAMONDLEGENDS",
+    "source": "base",
+    "owned_stubs": 500,
+    "plain_pictures": true,
+    "rounds": [
+      {
+        "picks": 1,
+        "options": [
+          43052,
+          43053,
+          43068,
+          43076,
+          43078
+        ]
+      }
+    ]
+  },
+  {
+    "id": 621101,
+    "name": "AL Central The 42 Choice Pack",
+    "description": "Choose an unowned AL Central boss or earn 500 Stubs when you own all five.",
+    "cost": 0,
+    "texture": "CPACK_42_DIAMONDLEGENDS",
+    "source": "base",
+    "owned_stubs": 500,
+    "plain_pictures": true,
+    "rounds": [
+      {
+        "picks": 1,
+        "options": [
+          43058,
+          43056,
+          43059,
+          46848,
+          46849
+        ]
+      }
+    ]
+  },
+  {
+    "id": 621102,
+    "name": "AL West The 42 Choice Pack",
+    "description": "Choose an unowned AL West boss or earn 500 Stubs when you own all five.",
+    "cost": 0,
+    "texture": "CPACK_42_DIAMONDLEGENDS",
+    "source": "base",
+    "owned_stubs": 500,
+    "plain_pictures": true,
+    "rounds": [
+      {
+        "picks": 1,
+        "options": [
+          43060,
+          43062,
+          43069,
+          43073,
+          43077
+        ]
+      }
+    ]
+  },
+  {
+    "id": 621103,
+    "name": "NL East The 42 Choice Pack",
+    "description": "Choose an unowned NL East boss or earn 500 Stubs when you own all five.",
+    "cost": 0,
+    "texture": "CPACK_42_DIAMONDLEGENDS",
+    "source": "base",
+    "owned_stubs": 500,
+    "plain_pictures": true,
+    "rounds": [
+      {
+        "picks": 1,
+        "options": [
+          43051,
+          43064,
+          43067,
+          43070,
+          43870
+        ]
+      }
+    ]
+  },
+  {
+    "id": 621104,
+    "name": "NL Central The 42 Choice Pack",
+    "description": "Choose an unowned NL Central boss or earn 500 Stubs when you own all five.",
+    "cost": 0,
+    "texture": "CPACK_42_DIAMONDLEGENDS",
+    "source": "base",
+    "owned_stubs": 500,
+    "plain_pictures": true,
+    "rounds": [
+      {
+        "picks": 1,
+        "options": [
+          43054,
+          43055,
+          43065,
+          43071,
+          43075
+        ]
+      }
+    ]
+  },
+  {
+    "id": 621105,
+    "name": "NL West The 42 Choice Pack",
+    "description": "Choose an unowned NL West boss or earn 500 Stubs when you own all five.",
+    "cost": 0,
+    "texture": "CPACK_42_DIAMONDLEGENDS",
+    "source": "base",
+    "owned_stubs": 500,
+    "plain_pictures": true,
+    "rounds": [
+      {
+        "picks": 1,
+        "options": [
+          43050,
+          43057,
+          43063,
+          43072,
+          43074
+        ]
+      }
+    ]
+  }
+]

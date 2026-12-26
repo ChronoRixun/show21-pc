@@ -1,2 +1,3 @@
 # RULE SHA256 exact/path # reason
 # Existing reviewed files only. Hashes cover exact Git blob bytes.
+GAME_TEXT cdf0c95c6f474ea97055b52595b9fbda0ea613e7dd1df969c385b583e74d38da server/content/CUSA25016/r1/programs.json # our own program texts; the names of textures are only references

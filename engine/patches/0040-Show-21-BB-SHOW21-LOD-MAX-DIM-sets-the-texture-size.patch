@@ -1,0 +1,41 @@
+From 1a16807ee6303a7835d356066cd32e0698ea26e5 Mon Sep 17 00:00:00 2001
+From: ChronoRixun <174843372+ChronoRixun@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 00:49:35 -0600
+Subject: [PATCH] Show 21: BB_SHOW21_LOD_MAX_DIM sets the texture size limit (default 512 as before, 0 = no limit)
+
+(cherry picked from commit baddbad51611d91063cd1648bf17b31c0d1c30ab)
+---
+ .../video_core/renderer_vulkan/vk_show20_lod.cpp    | 13 ++++++++-----
+ 1 file changed, 8 insertions(+), 5 deletions(-)
+
+diff --git a/gpu/shadps4/video_core/renderer_vulkan/vk_show20_lod.cpp b/gpu/shadps4/video_core/renderer_vulkan/vk_show20_lod.cpp
+index edcc290..2265c64 100644
+--- a/gpu/shadps4/video_core/renderer_vulkan/vk_show20_lod.cpp
++++ b/gpu/shadps4/video_core/renderer_vulkan/vk_show20_lod.cpp
+@@ -36,15 +36,18 @@ const Options& Config() {
+             const char* env = std::getenv(name);
+             return env && env[0] == '1';
+         };
+-        if (Show23Gfx::g_show21) {
+-            // CUSA25016 uses the same 256 counters. Keep its cap independent of Show 20 overrides.
+-            return Options{!Show23Gfx::EnvOff("BB_SHOW21_LOD_STATS"), false, false, false,
+-                           flag("BB_SHOW21_LOD_STATS_TRACE"), 0, 512};
+-        }
+         const auto number = [](const char* name, u32 fallback, long limit) {
+             const char* env = std::getenv(name);
+             return env ? u32(std::clamp(std::strtol(env, nullptr, 10), 0L, limit)) : fallback;
+         };
++        if (Show23Gfx::g_show21) {
++            // CUSA25016 uses the same 256 counters. Keep its cap independent of Show 20 overrides.
++            // BB_SHOW21_LOD_MAX_DIM: longest texture side to ask for, 0 = no limit. At 512 the players' shoes
++            // show wrong textures on Create Team; they are right without any reply (12-22).
++            return Options{!Show23Gfx::EnvOff("BB_SHOW21_LOD_STATS"), false, false, false,
++                           flag("BB_SHOW21_LOD_STATS_TRACE"), 0,
++                           number("BB_SHOW21_LOD_MAX_DIM", 512, 16384)};
++        }
+         return Options{Show23Gfx::g_show20 && !Show23Gfx::EnvOff("BB_SHOW20_LOD_STATS"),
+                        feedback, flag("BB_SHOW20_LOD_HOLD"), flag("BB_SHOW20_LOD_WANT_FINEST"),
+                        flag("BB_SHOW20_LOD_FEEDBACK_TRACE"), number("BB_SHOW20_LOD_FLOOR", 0, 14),
+-- 
+2.50.1.windows.1
+

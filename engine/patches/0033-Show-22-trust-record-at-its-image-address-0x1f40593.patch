@@ -1,0 +1,75 @@
+From 33d234744ccde11f53efa03c10e94543eeb4d970 Mon Sep 17 00:00:00 2001
+From: ChronoRixun <174843372+ChronoRixun@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 22:17:48 -0600
+Subject: [PATCH] Show 22: trust record at its image address 0x1f40593; guard says which check failed
+
+(cherry picked from commit 4ffb42fbe5c7f60cb09c9509955fa63b74756f4b)
+---
+ gpu/bbnet/show23_local.cpp | 31 +++++++++++++++++++++++++++----
+ 1 file changed, 27 insertions(+), 4 deletions(-)
+
+diff --git a/gpu/bbnet/show23_local.cpp b/gpu/bbnet/show23_local.cpp
+index 5ddf523..5e4eb1d 100644
+--- a/gpu/bbnet/show23_local.cpp
++++ b/gpu/bbnet/show23_local.cpp
+@@ -53,7 +53,7 @@ constexpr GuardSite Show23Guards[] = {
+ };
+ // A supported local title: metadata, the on-disk eboot (size + SHA-256), the embedded trust
+ // record's offset in the linked main image (scripts/link_modules.py maps the main module from 0,
+-// so a boot-linked.bin file offset equals this image offset), the session host that resolves to
++// so this is an image address; boot-linked.bin puts a header before the image, so it is NOT a file offset there), the session host that resolves to
+ // loopback, and the script-operand guard sites found for that title's main image.
+ struct Profile {
+     const char* title;
+@@ -73,13 +73,15 @@ constexpr Profile Profiles[] = {
+      "78858c91ee74e69056c8000cb54d3451b2d738b9b9d3d89c006b704be3ec3aa1",
+      0x1f38703, "production.mlb23.mlbtheshow.net", Show23Guards, std::size(Show23Guards)},
+     // MLB The Show 22 (CUSA29733 01.00). Trust record = the self-signed MlbTheShow root CA
+-    // (reports/show22/dd-server/p1-runtime-notes.md). Its guard sites are unknown until a first
++    // (reports/show22/dd-server/p1-runtime-notes.md), 2,277 bytes at image address 0x1f40593
++    // (eboot file offset 0x1f44593). 0x21b944b, used first, was its offset in boot-linked.bin,
++    // whose header comes before the image. Its guard sites are unknown until a first
+     // boot with the Show 22 CA shows where the 1.00 online scripts fault; empty until then.
+     {"CUSA29733", "01.00", 38000697,
+      {0xe1, 0x2d, 0x9c, 0x75, 0x53, 0x85, 0x94, 0x87, 0x76, 0xb5, 0xc7, 0xaf, 0x88, 0x85, 0x2a, 0x9b,
+       0x9f, 0xdd, 0x35, 0x6a, 0x94, 0xa4, 0x61, 0xc7, 0xb8, 0x33, 0x22, 0x58, 0xbe, 0x3f, 0xfe, 0xae},
+      "e12d9c755385948776b5c7af88852a9b9fdd356a94a461c7b8332258be3ffeae",
+-     0x21b944b, "production.mlb22.mlbtheshow.net", nullptr, 0},
++     0x1f40593, "production.mlb22.mlbtheshow.net", nullptr, 0},
+ };
+ const Profile* current = &Profiles[0];
+ constexpr std::string_view Marker = "-----BEGIN CERTIFICATE-----";
+@@ -335,8 +337,29 @@ extern "C" void show23_local_install_trust(unsigned char* image, uint64_t bytes_
+             break;
+         }
+     }
+-    if (original.size() == limit || !original.starts_with(Marker) || ca.size() > original.size()) {
++    const auto explain = [&](const char* check) {
++        // What the guard saw, so a refusal says which check failed and where it read.
++        std::string seen;
++        for (size_t i = 0; i < std::min<size_t>(original.size(), 40); ++i) {
++            const auto c = static_cast<unsigned char>(original[i]);
++            char text[8];
++            std::snprintf(text, sizeof(text), std::isprint(c) ? "%c" : "\\x%02x", c);
++            seen += text;
++        }
++        std::printf("Show 23 local: trust record check failed: %s; %s at image +0x%llx (%p), "
++                    "record %zu bytes before its end, limit %zu, local CA %zu bytes, first bytes \"%s\"\n",
++                    check, current->title, static_cast<unsigned long long>(current->trust_record_offset),
++                    static_cast<void*>(target), original.size(), limit, ca.size(), seen.c_str());
+         Refuse("public CA does not fit the expected trust record");
++    };
++    if (original.size() == limit) {
++        explain("no end within the limit");
++    }
++    if (!original.starts_with(Marker)) {
++        explain("no certificate at the record address");
++    }
++    if (ca.size() > original.size()) {
++        explain("local CA is longer than the record");
+     }
+     ca.resize(original.size() + 1, '\0');
+     SIZE_T written{};
+-- 
+2.50.1.windows.1
+

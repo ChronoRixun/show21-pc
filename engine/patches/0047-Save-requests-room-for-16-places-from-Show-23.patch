@@ -1,0 +1,27 @@
+From 7c936f4dd51ac99242ac0ab1a1eb87a3590bd712 Mon Sep 17 00:00:00 2001
+From: ChronoRixun <174843372+ChronoRixun@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 19:02:15 -0600
+Subject: [PATCH] Save requests: room for 16 places (from Show 23)
+
+(cherry picked from commit a8c13bf9a24a5934464f41d948349f13dbfea447)
+(cherry picked from commit b5ca65b6fdbe3b1bdfa30e9040bca97be7fe718e)
+---
+ src/runtime_save_requests.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/runtime_save_requests.c b/src/runtime_save_requests.c
+index 9ff23cb..4fdff08 100644
+--- a/src/runtime_save_requests.c
++++ b/src/runtime_save_requests.c
+@@ -6,7 +6,7 @@
+ #include <string.h>
+ 
+ typedef struct { uint32_t offset; uint8_t size, before[7], after[7]; } Place;
+-typedef struct { const char *serial, *version; Place places[8]; } Game;
++typedef struct { const char *serial, *version; Place places[16]; } Game;
+ 
+ /* The constructor's `mov dword [reg+8],1`, and `lock inc dword [rax+8]` right after a caller has
+  * stored its new request: the count becomes 2, the late one a nop. Every caller must be listed. A
+-- 
+2.50.1.windows.1
+

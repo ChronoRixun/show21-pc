@@ -1,0 +1,283 @@
+From b609969fb4bc10d2a58424a3cae73c7129471cf7 Mon Sep 17 00:00:00 2001
+From: ChronoRixun <174843372+ChronoRixun@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 18:18:16 -0600
+Subject: [PATCH] Save requests: count for the caller before the worker starts, Show 23 and Show 21 (start hang; Show 23's repair)
+
+(cherry picked from commit 06b113a0e0721325ed426c616623b45db8bed953)
+(cherry picked from commit 04b35a0317268d88ad8ddf9d7fb6840d69795377)
+---
+ build.sh                    |  2 ++
+ gpu/CMakeLists.txt          |  5 +++
+ src/probe.c                 | 20 ++++++++---
+ src/runtime_save_requests.c | 64 ++++++++++++++++++++++++++++++++++
+ src/save_requests.h         | 17 +++++++++
+ tests/test_save_requests.c  | 69 +++++++++++++++++++++++++++++++++++++
+ 6 files changed, 173 insertions(+), 4 deletions(-)
+ create mode 100644 src/runtime_save_requests.c
+ create mode 100644 src/save_requests.h
+ create mode 100644 tests/test_save_requests.c
+
+diff --git a/build.sh b/build.sh
+index fb7d1dc..eabdaa1 100644
+--- a/build.sh
++++ b/build.sh
+@@ -112,4 +112,6 @@ if [[ ${1:-} == --test ]]; then
+     out/content-test
+     "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread -Isrc tests/test_cpu_patch.c src/cpu_patch.c -lZydis -o out/cpu-patch-test
+     out/cpu-patch-test
++    "$CC" -std=gnu11 -O2 -g -Wall -Wextra -Werror -Isrc tests/test_save_requests.c src/runtime_save_requests.c -o out/save-requests-test
++    out/save-requests-test
+ fi
+diff --git a/gpu/CMakeLists.txt b/gpu/CMakeLists.txt
+index d5f4fbc..6d66483 100644
+--- a/gpu/CMakeLists.txt
++++ b/gpu/CMakeLists.txt
+@@ -359,6 +359,11 @@ if (WIN32)
+     target_link_libraries(image-limits-test PRIVATE onecore)
+ endif()
+ 
++add_executable(save-requests-test EXCLUDE_FROM_ALL ../tests/test_save_requests.c ../src/runtime_save_requests.c)
++set_target_properties(save-requests-test PROPERTIES C_STANDARD 11 C_EXTENSIONS ON)
++target_compile_options(save-requests-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
++target_include_directories(save-requests-test PRIVATE ../src)
++
+ add_executable(upscaler-support-test EXCLUDE_FROM_ALL ../tests/test_upscaler_support.cpp
+     shim/bbport_settings.cpp)
+ target_include_directories(upscaler-support-test PRIVATE shim)
+diff --git a/src/probe.c b/src/probe.c
+index 09596b3..e1d77f9 100644
+--- a/src/probe.c
++++ b/src/probe.c
+@@ -10,6 +10,7 @@
+ #include <cpuid.h>
+ #include "runtime.h"
+ #include "gpu/bbgpu.h"
++#include "save_requests.h"
+ #ifdef _WIN32
+ #include "red_zone.h"
+ #endif
+@@ -39,6 +40,7 @@ static char (*names)[128];
+ static uint64_t import_count;
+ static unsigned char *image;
+ static uint64_t guest_image_size;
++static char title_serial[16], title_version[16];   /* from param.sfo */
+ static size_t page_size;
+ typedef struct { uint64_t base, size, init, tls_address, tls_memsz, tls_filesz, tls_module; } LinkedModule;
+ static LinkedModule modules[16];
+@@ -489,8 +491,11 @@ static LONG CALLBACK vectored_fault(EXCEPTION_POINTERS *info) {
+         }
+     }
+     if (code==EXCEPTION_ACCESS_VIOLATION && record->NumberParameters>=2) {
+-        /* GPU page tracking (write-protected guest pages) is resolved first. */
+-        if (gpu_enabled && bbgpu_handle_fault(info,(void *)record->ExceptionInformation[1])) {
++        /* GPU page tracking (write-protected guest pages) is resolved first. Not for a jump out of
++         * the program into data: the tracker may call that handled, and it would fault forever. */
++        const int jump_into_data=record->ExceptionInformation[0]==8 &&
++            (!image || (uintptr_t)info->ContextRecord->Rip-(uintptr_t)image>=(guest_image_size ? guest_image_size : 0x20000000));
++        if (gpu_enabled && !jump_into_data && bbgpu_handle_fault(info,(void *)record->ExceptionInformation[1])) {
+             red_zone_fault_handled(info->ContextRecord->Rip);
+             return EXCEPTION_CONTINUE_EXECUTION;
+         }
+@@ -551,8 +556,12 @@ static void fault(int sig, siginfo_t *info, void *context) {
+         uint64_t to = (uint64_t)*rip;
+         if (sig == SIGTRAP ? cpu_patch_breakpoint(&to, to - 1) : cpu_patch_illegal(&to)) { *rip = (greg_t)to; return; }
+     }
+-    /* GPU page tracking (write-protected guest pages) is resolved first. */
+-    if (gpu_enabled && sig == SIGSEGV && bbgpu_handle_fault(context, info->si_addr)) return;
++    /* GPU page tracking (write-protected guest pages) is resolved first. Not for a jump out of the
++     * program into data (the page fault's instruction bit), as on Windows. */
++    const greg_t *registers = ((ucontext_t *)context)->uc_mcontext.gregs;
++    const int jump_into_data = sig == SIGSEGV && (registers[REG_ERR] & 0x10) &&
++        (!image || (uintptr_t)registers[REG_RIP] - (uintptr_t)image >= (guest_image_size ? guest_image_size : 0x20000000));
++    if (gpu_enabled && sig == SIGSEGV && !jump_into_data && bbgpu_handle_fault(context, info->si_addr)) return;
+     /* A speculative guest memory read (runtime_memory.c) failed: resume its recovery point. */
+     if ((sig == SIGSEGV || sig == SIGBUS) && runtime_fault_recover) {
+         sigjmp_buf *recover = runtime_fault_recover;
+@@ -1581,6 +1590,8 @@ int main(int argc, char **argv) {
+         sfo_value(sfo,"TITLE_ID",serial,sizeof(serial),NULL);
+         sfo_value(sfo,"TITLE",title,sizeof(title),NULL);
+         sfo_value(sfo,"APP_VER",version,sizeof(version),NULL);
++        memcpy(title_serial,serial,sizeof(title_serial));
++        memcpy(title_version,version,sizeof(title_version));
+         if (has_show20_update && (strcmp(serial,"CUSA17357") || strcmp(version,"01.08")))
+             fail("Show 20 update must be CUSA17357 01.08");
+         if (has_show20_update) {
+@@ -1826,6 +1837,7 @@ int main(int argc, char **argv) {
+         patch_u1_sticky(image_end);
+         runtime_display_patch(image, image_end);
+         patch_u2_convoy_sink(image_end);
++        save_requests_patch(image, image_end, title_serial, title_version);
+     }
+ #ifdef _WIN32
+     printf("Guest TCB loads redirected to the TEB TLS slot: %" PRIu64 "\n", patch_tcb_loads(segments, ns));
+diff --git a/src/runtime_save_requests.c b/src/runtime_save_requests.c
+new file mode 100644
+index 0000000..9ff23cb
+--- /dev/null
++++ b/src/runtime_save_requests.c
+@@ -0,0 +1,64 @@
++#include "save_requests.h"
++
++#include <stddef.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++typedef struct { uint32_t offset; uint8_t size, before[7], after[7]; } Place;
++typedef struct { const char *serial, *version; Place places[8]; } Game;
++
++/* The constructor's `mov dword [reg+8],1`, and `lock inc dword [rax+8]` right after a caller has
++ * stored its new request: the count becomes 2, the late one a nop. Every caller must be listed. A
++ * missed one keeps its request in memory for good (about 1.5 KB each); it does not crash. */
++#define START_1 {0xc7, 0x47, 0x08, 0x01, 0x00, 0x00, 0x00}
++#define START_2 {0xc7, 0x47, 0x08, 0x02, 0x00, 0x00, 0x00}
++#define COUNT {0xf0, 0xff, 0x40, 0x08}
++#define NOP4 {0x0f, 0x1f, 0x40, 0x00}
++static const Game games[] = {
++    /* MLB The Show 23, 01.00 */
++    {"CUSA35521", "01.00", {
++        {0xff83a5, 7, START_1, START_2},
++        {0xfad59a, 4, COUNT, NOP4},
++        {0xfae13a, 4, COUNT, NOP4},
++        {0xfaf5ea, 4, COUNT, NOP4},
++        {0x1cdebe6, 4, COUNT, NOP4},
++    }},
++    /* MLB The Show 21, 01.00: every caller asks for device type 5 first (read by hand, 12-24) */
++    {"CUSA25016", "01.00", {
++        {0xc4c708, 7, START_1, START_2},
++        {0x8217b9, 4, COUNT, NOP4},
++        {0xc24210, 4, COUNT, NOP4},
++        {0xc26dd8, 4, COUNT, NOP4},
++        {0xc28a89, 4, COUNT, NOP4},
++        {0x1a8f222, 4, COUNT, NOP4},
++    }},
++};
++
++int save_requests_patch(unsigned char *image, uint64_t image_size, const char *serial, const char *version) {
++    const char *setting = getenv("BB_SAVE_REQUESTS");
++    const Game *game = NULL;
++    if (!image || !serial || !version) return 0;
++    for (size_t i = 0; i < sizeof(games) / sizeof(games[0]) && !game; ++i)
++        if (!strcmp(games[i].serial, serial) && !strcmp(games[i].version, version)) game = &games[i];
++    if (!game) return 0;
++    if (setting && !strcmp(setting, "0")) {
++        puts("Save requests: the game's early release is left as it is (BB_SAVE_REQUESTS=0)");
++        return 0;
++    }
++    const size_t limit = sizeof(game->places) / sizeof(game->places[0]);
++    int count = 0;
++    for (size_t i = 0; i < limit && game->places[i].size; ++i) {
++        const Place *place = &game->places[i];
++        if (place->offset > image_size || place->size > image_size - place->offset ||
++            memcmp(image + place->offset, place->before, place->size)) {
++            printf("Save requests: other bytes at 0x%x, not patched\n", (unsigned)place->offset);
++            return -1;
++        }
++        ++count;
++    }
++    for (int i = 0; i < count; ++i)
++        memcpy(image + game->places[i].offset, game->places[i].after, game->places[i].size);
++    printf("Save requests: counted for the caller before the worker starts (%d places)\n", count);
++    return count;
++}
+diff --git a/src/save_requests.h b/src/save_requests.h
+new file mode 100644
+index 0000000..f75ff8b
+--- /dev/null
++++ b/src/save_requests.h
+@@ -0,0 +1,17 @@
++#ifndef BB_SAVE_REQUESTS_H
++#define BB_SAVE_REQUESTS_H
++
++#include <stdint.h>
++
++/* The Show frees a save data request too early when its file worker is faster than the thread that
++ * asked: the request starts with a use count of 1 (the worker's), and the caller adds its own only
++ * after the create function has queued the request and woken the worker. If the worker finishes in
++ * between, the count drops to 0, and the caller goes on with freed memory. The game then hangs at
++ * its loading picture or crashes, more easily on a busy PC.
++ *
++ * The patch lets a request start with both counts and drops the callers' late ones. Returns the
++ * number of changed places, 0 for a game without an entry (or BB_SAVE_REQUESTS=0), -1 when a byte
++ * is not the expected one; then nothing is changed. */
++int save_requests_patch(unsigned char *image, uint64_t image_size, const char *serial, const char *version);
++
++#endif
+diff --git a/tests/test_save_requests.c b/tests/test_save_requests.c
+new file mode 100644
+index 0000000..255893e
+--- /dev/null
++++ b/tests/test_save_requests.c
+@@ -0,0 +1,69 @@
++/* The early release of save data requests: every place or none, only in the known game. */
++#include "save_requests.h"
++
++#include <assert.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++enum { image_size = 0x1d00000 };
++static const unsigned callers[] = {0xfad59a, 0xfae13a, 0xfaf5ea, 0x1cdebe6};
++static const unsigned constructor = 0xff83a5;
++static const unsigned char count_up[] = {0xf0, 0xff, 0x40, 0x08}, nop[] = {0x0f, 0x1f, 0x40, 0x00};
++static const unsigned char start_one[] = {0xc7, 0x47, 0x08, 1, 0, 0, 0}, start_two[] = {0xc7, 0x47, 0x08, 2, 0, 0, 0};
++
++static void setting(const char *value) {
++#ifdef _WIN32
++    assert(!_putenv_s("BB_SAVE_REQUESTS", value));
++#else
++    assert(!setenv("BB_SAVE_REQUESTS", value, 1));
++#endif
++}
++
++static void fill(unsigned char *image) {
++    for (size_t i = 0; i < image_size; ++i) image[i] = (unsigned char)(i * 31 + 7);
++    memcpy(image + constructor, start_one, sizeof(start_one));
++    for (size_t i = 0; i < 4; ++i) memcpy(image + callers[i], count_up, sizeof(count_up));
++}
++
++int main(void) {
++    unsigned char *image = malloc(image_size), *original = malloc(image_size);
++    assert(image && original);
++    setting("");
++    fill(original);
++    memcpy(image, original, image_size);
++
++    /* Other games and versions, and the switch: untouched. */
++    assert(!save_requests_patch(image, image_size, "CUSA00000", "01.00"));
++    assert(!save_requests_patch(image, image_size, "CUSA35521", "01.21"));
++    assert(!save_requests_patch(image, image_size, NULL, NULL));
++    setting("0");
++    assert(!save_requests_patch(image, image_size, "CUSA35521", "01.00"));
++    setting("");
++    assert(!memcmp(image, original, image_size));
++
++    /* One different byte at any place, or an image that ends inside one: nothing is changed. */
++    for (size_t i = 0; i < 5; ++i) {
++        const unsigned at = i < 4 ? callers[i] + 3 : constructor + 3;
++        image[at] ^= 1;
++        assert(save_requests_patch(image, image_size, "CUSA35521", "01.00") == -1);
++        image[at] ^= 1;
++        assert(!memcmp(image, original, image_size));
++    }
++    assert(save_requests_patch(image, callers[3] + 3, "CUSA35521", "01.00") == -1);
++    assert(!memcmp(image, original, image_size));
++
++    /* All five places, and only those. A second call finds other bytes and leaves them. */
++    assert(save_requests_patch(image, image_size, "CUSA35521", "01.00") == 5);
++    assert(!memcmp(image + constructor, start_two, sizeof(start_two)));
++    for (size_t i = 0; i < 4; ++i) assert(!memcmp(image + callers[i], nop, sizeof(nop)));
++    assert(save_requests_patch(image, image_size, "CUSA35521", "01.00") == -1);
++    memcpy(image + constructor, start_one, sizeof(start_one));
++    for (size_t i = 0; i < 4; ++i) memcpy(image + callers[i], count_up, sizeof(count_up));
++    assert(!memcmp(image, original, image_size));
++
++    free(image);
++    free(original);
++    puts("Save request test: every place or none, the known game only");
++    return 0;
++}
+-- 
+2.50.1.windows.1
+

@@ -1,0 +1,41 @@
+From c2016b0576f21b966f458c7a676edcecefea560c Mon Sep 17 00:00:00 2001
+From: ChronoRixun <174843372+ChronoRixun@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 00:28:06 -0600
+Subject: [PATCH] Keyboard preset: BB_IME_TEXT a|b|c gives each keyboard its own text
+
+(cherry picked from commit 7eb7bc3f34e0800f22820c24e01503ba8a534ee2)
+---
+ src/runtime_services.c | 16 +++++++++++++++-
+ 1 file changed, 15 insertions(+), 1 deletion(-)
+
+diff --git a/src/runtime_services.c b/src/runtime_services.c
+index 5d61966..c546802 100644
+--- a/src/runtime_services.c
++++ b/src/runtime_services.c
+@@ -396,8 +396,22 @@ static ABI int32_t ime_init(const ImeParam *param, const void *extended) {
+     char initial[512], prompt[256];
+     utf16_to_utf8(param->buffer,param->max_length,initial,sizeof(initial));
+     utf16_to_utf8(param->title,128,prompt,sizeof(prompt));
++    /* BB_IME_TEXT answers every keyboard at once (scripted runs). "a|b|c" gives the first keyboard a,
++     * the second b, the third and every later one c (Show 22 Create Team: location 4-19 characters,
++     * name 3-17, abbreviation 2-3, so one text cannot fit all three). */
+     const char *preset=getenv("BB_IME_TEXT");
+-    if (preset) { ime_complete(0,preset); return 0; }
++    if (preset) {
++        static unsigned preset_calls;
++        const char *at=preset;
++        for (unsigned i=0;i<preset_calls;++i) { const char *bar=strchr(at,'|'); if (!bar) break; at=bar+1; }
++        ++preset_calls;
++        char one[256];
++        size_t n=strcspn(at,"|");
++        if (n>=sizeof(one)) n=sizeof(one)-1;
++        memcpy(one,at,n); one[n]=0;
++        ime_complete(0,one);
++        return 0;
++    }
+     /* An empty field starts with the player name (launcher) or "Hunter": a controller alone
+      * can accept it (the port has no on-screen keyboard). */
+     const char *name=getenv("BB_USER_NAME");
+-- 
+2.50.1.windows.1
+

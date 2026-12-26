@@ -1,0 +1,44 @@
+From 2ed4fa11be2758da9355e5dca0fce8695b5d2707 Mon Sep 17 00:00:00 2001
+From: ChronoRixun <174843372+ChronoRixun@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 23:04:14 -0600
+Subject: [PATCH] Show 21: sceNetGetSockInfo reports the waiting bytes, as in Show 20 (the game closed its connection right after the TLS handshake)
+
+(cherry picked from commit 75d1e811a5e26626d1bff78dc71116323b0f7e64)
+---
+ gpu/shadps4/core/libraries/network/net.cpp | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/gpu/shadps4/core/libraries/network/net.cpp b/gpu/shadps4/core/libraries/network/net.cpp
+index 6294eaa..2bcaeb6 100644
+--- a/gpu/shadps4/core/libraries/network/net.cpp
++++ b/gpu/shadps4/core/libraries/network/net.cpp
+@@ -22,6 +22,7 @@
+ #include "core/libraries/libs.h"
+ #include "core/libraries/network/net.h"
+ #include "core/show20.h"
++#include "core/show23_gfx.h"
+ #include "net_epoll.h"
+ #include "net_error.h"
+ #include "net_resolver.h"
+@@ -1084,7 +1085,7 @@ int PS4_SYSV_ABI sceNetGetRouteInfo() {
+ }
+ 
+ int PS4_SYSV_ABI sceNetGetSockInfo(OrbisNetId s, void* info, int count, int flags) {
+-    if (Show20::LocalActive()) {
++    if (Show20::LocalActive() || Show23Gfx::g_show21) {
+         if (!info || count != 1 || flags != 0) {
+             return ORBIS_NET_ERROR_EINVAL;
+         }
+@@ -1107,7 +1108,8 @@ int PS4_SYSV_ABI sceNetGetSockInfo(OrbisNetId s, void* info, int count, int flag
+ #endif
+             return ORBIS_NET_ERROR_EBADF;
+         }
+-        // CUSA17357's receive worker reads the pending receive count here.
++        // The receive workers of CUSA17357 and CUSA25016 read the pending receive count here. A
++        // readable socket with none pending is a closed connection to them (CUSA25016: 0x1b779dd).
+         const u32 pending_bytes = static_cast<u32>(available);
+         std::memcpy(static_cast<u8*>(info) + 0x2c, &pending_bytes, sizeof(pending_bytes));
+         return 1;
+-- 
+2.50.1.windows.1
+

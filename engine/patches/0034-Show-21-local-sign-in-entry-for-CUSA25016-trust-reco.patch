@@ -1,0 +1,89 @@
+From 35969533d9a7e05952cd9566c044589f2e6d93da Mon Sep 17 00:00:00 2001
+From: ChronoRixun <174843372+ChronoRixun@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 22:26:17 -0600
+Subject: [PATCH] Show 21: local sign-in entry for CUSA25016 (trust record 0x1d41c2a), --show21-local-ca
+
+(cherry picked from commit c2b229e9c0434143f7ff3240a24c7767ddf885c3)
+---
+ gpu/bbgpu.h                |  1 +
+ gpu/bbnet/show23_local.cpp | 14 +++++++++++++-
+ src/probe.c                |  5 ++++-
+ 3 files changed, 18 insertions(+), 2 deletions(-)
+
+diff --git a/gpu/bbgpu.h b/gpu/bbgpu.h
+index 8fffdc8..af25d16 100644
+--- a/gpu/bbgpu.h
++++ b/gpu/bbgpu.h
+@@ -52,6 +52,7 @@ void bbgpu_trophy_notify(int grade, const char *game, const char *name, const vo
+  * exits on mismatch. install_trust: the local CA into the main image's trust record. */
+ int show23_local_request(const char *ca_path);
+ int show22_local_request(const char *ca_path); /* MLB The Show 22 (CUSA29733 1.00), same local path */
++int show21_local_request(const char *ca_path); /* MLB The Show 21 (CUSA25016 1.00), same local path */
+ int show23_local_requested(void);
+ void show23_local_login_seen(void);
+ void show23_local_verify(const char *app0, const char *boot_file, const char *serial, const char *app_ver);
+diff --git a/gpu/bbnet/show23_local.cpp b/gpu/bbnet/show23_local.cpp
+index 5e4eb1d..05e3304 100644
+--- a/gpu/bbnet/show23_local.cpp
++++ b/gpu/bbnet/show23_local.cpp
+@@ -82,6 +82,13 @@ constexpr Profile Profiles[] = {
+       0x9f, 0xdd, 0x35, 0x6a, 0x94, 0xa4, 0x61, 0xc7, 0xb8, 0x33, 0x22, 0x58, 0xbe, 0x3f, 0xfe, 0xae},
+      "e12d9c755385948776b5c7af88852a9b9fdd356a94a461c7b8332258be3ffeae",
+      0x1f40593, "production.mlb22.mlbtheshow.net", nullptr, 0},
++    // MLB The Show 21 (CUSA25016 01.00). The trust record is the same 2,277-byte root CA Show 22
++    // carries, at image address 0x1d41c2a (eboot.elf file offset 0x1d45c2a). No guard sites known.
++    {"CUSA25016", "01.00", 35551414,
++     {0x9f, 0xfa, 0xc9, 0xb2, 0x5d, 0xf0, 0xcf, 0x06, 0x74, 0xfc, 0xbf, 0xa5, 0xef, 0x7a, 0xac, 0xc8,
++      0x2e, 0xfe, 0xf2, 0x52, 0xd4, 0xef, 0xd0, 0x56, 0x1b, 0xe2, 0x1c, 0x1e, 0xb0, 0xbd, 0x76, 0x61},
++     "9ffac9b25df0cf0674fcbfa5ef7aacc82efef252d4efd0561be21c1eb0bd7661",
++     0x1d41c2a, "production.mlb21.mlbtheshow.net", nullptr, 0},
+ };
+ const Profile* current = &Profiles[0];
+ constexpr std::string_view Marker = "-----BEGIN CERTIFICATE-----";
+@@ -227,6 +234,11 @@ extern "C" int show22_local_request(const char* ca_path) {
+     return show23_local_request(ca_path);
+ }
+ 
++// MLB The Show 21, likewise.
++extern "C" int show21_local_request(const char* ca_path) {
++    return show23_local_request(ca_path);
++}
++
+ // The active title's embedded trust-record offset, for the loader's segment lookup.
+ extern "C" uint64_t show23_local_trust_offset(void) {
+     return current->trust_record_offset;
+@@ -262,7 +274,7 @@ extern "C" void show23_local_verify(const char* app0, const char* boot_file, con
+         }
+     }
+     if (!match) {
+-        Refuse("local mode needs --app0 with CUSA35521 or CUSA29733 version 01.00");
++        Refuse("local mode needs --app0 with CUSA35521, CUSA29733 or CUSA25016 version 01.00");
+     }
+     current = match;
+     const std::filesystem::path game{app0};
+diff --git a/src/probe.c b/src/probe.c
+index b77e0d5..09596b3 100644
+--- a/src/probe.c
++++ b/src/probe.c
+@@ -1533,6 +1533,9 @@ int main(int argc, char **argv) {
+         else if (!strcmp(argv[i], "--show22-local-ca") && i+1<argc) {
+             if (show22_local_request(argv[++i])) { fprintf(stderr, "--show22-local-ca: CA file not found\n"); return 1; }
+         }
++        else if (!strcmp(argv[i], "--show21-local-ca") && i+1<argc) {
++            if (show21_local_request(argv[++i])) { fprintf(stderr, "--show21-local-ca: CA file not found\n"); return 1; }
++        }
+         else { fprintf(stderr, "Unknown option: %s\n", argv[i]); return 1; }
+     }
+     if (argc < 2) {
+@@ -1592,7 +1595,7 @@ int main(int argc, char **argv) {
+         if (show20_local_configure(eboot,argv[1],serial,version,patch_file!=NULL,has_show20_update)) return 1;
+         if (has_show20_update) printf("Show 20 update: APP_VER=%s, update-first app0 mounted\n",version);
+         bbnet_configure(app0,serial,title,version);
+-        show23_local_verify(app0,argv[1],serial,version); /* exits unless CUSA35521/CUSA29733 1.00 verified */
++        show23_local_verify(app0,argv[1],serial,version); /* exits unless CUSA35521/CUSA29733/CUSA25016 1.00 verified */
+     } else if (show20_local_configure(NULL,argv[1],NULL,NULL,patch_file!=NULL,0)) return 1;
+     if (show23_local_requested() && (!app0 || patch_file)) {
+         fprintf(stderr, "MLB The Show 23: local mode needs --app0 and cannot use --patches\n");
+-- 
+2.50.1.windows.1
+

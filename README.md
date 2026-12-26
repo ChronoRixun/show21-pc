@@ -11,14 +11,14 @@ no game files.
 
 ## Status
 
-**0.1.2 is a TECH DEMO.** Offline Exhibition works: play it with a controller, or watch CPU vs CPU.
-0.1.2 fixes one mistake that could make the graphics card stop responding.
-Details are in the [release notes](https://github.com/ChronoRixun/show21-pc/releases/tag/set-v0.1.2).
+**0.2.0-beta.1 is a BETA with Diamond Dynasty**, offline and against the computer: create a team with its own uniform and logo,
+play games that pay Stubs and XP, open packs, climb a ladder with 25 legends. Our own server for it runs on your PC; see
+[server/](server/README.md). Moments, Showdown, Conquest, Events, Ranked, the Community Market and games against other players aren't
+there. Details are in the [release notes](https://github.com/ChronoRixun/show21-pc/releases/tag/set-v0.2.0-beta.1).
 
-Diamond Dynasty is next and is unavailable in 0.1.2. Online modes are unavailable.
-The launcher set includes the local server part from [show20-pc](https://github.com/ChronoRixun/show20-pc)
-(the shared Diamond Dynasty server scripts). Show 21 does not use it: the game runs offline.
-Press **OK** when the offline main menu says "Server could not be accessed".
+**0.1.2 is the stable version**: a tech demo with offline Exhibition, played with a controller or watched as CPU vs CPU
+([release notes](https://github.com/ChronoRixun/show21-pc/releases/tag/set-v0.1.2)). There, press **OK** when the main menu says
+"Server could not be accessed".
 
 | Area | State |
 |---|---|
@@ -26,6 +26,7 @@ Press **OK** when the offline main menu says "Server could not be accessed".
 | System functions | All 655 imports are provided in a static check. Some may be stubs |
 | Boot and menus | Intro videos, title screen, controller setup and main menu work |
 | Presentation | The attract game runs through the lineup intro, walkup and pitches |
+| Diamond Dynasty (beta) | Team, squad, packs, ladder, Team Affinity, Daily Missions, exchanges and games against the computer. One full nine-inning game and several short ones, without a crash |
 | Offline Exhibition | Plays with a controller (Xbox controller, pause menu and settings overlay checked) and as CPU vs CPU, to the final box score. More than 2.5 hours of test games without a crash. About 55-60 FPS with warm shader caches, but only about 27 FPS while you bat; the first games after install are slower while shaders compile |
 
 Tested on one PC (Windows 11, NVIDIA RTX 5070).
@@ -51,6 +52,7 @@ they appear here only to say which game this port works with.
 
 The [show-pc launcher](https://github.com/ChronoRixun/show-pc-launcher) (1.9.14 and later) has an MLB The Show 21
 tile. Choose **Set up** and select your unpacked game folder. If the page then shows **Download engine and server**, choose it. Then choose **Play**.
+The Diamond Dynasty beta needs launcher 1.9.17-beta.1 or later.
 
 ## Build the engine
 
@@ -72,6 +74,8 @@ The engine ends up in `engine/work/mlb_pc` (executable `out/bb-probe.exe`).
 bash play/show21.sh /c/Games/CUSA25016
 ```
 
+This starts the game offline. Diamond Dynasty needs the local server and is set up by the launcher.
+
 The first start prepares the game executable and takes a minute or two. Later starts are
 faster. Saves and shader caches are kept in `play/data/`.
 
@@ -81,12 +85,13 @@ faster. Saves and shader caches are kept in `play/data/`.
 - `engine/patches/`: one patch per commit, applied in `git am` order. Patches 0001 to 0015 are the
   Show 20 series from show20-pc. Later patches are for Show 21.
 - `engine/build.sh`: fetches, patches and builds the engine.
+- `server/`: the local server for Diamond Dynasty (Python, standard library only).
 - `play/show21.sh`: starts the game.
 - `docs/NOTES.md`: what was changed and why, measurements and known problems.
 
 ## Licence
 
-The scripts and documentation are under the [MIT licence](LICENSE).
+The scripts, the server and the documentation are under the [MIT licence](LICENSE).
 The engine patches are under [GPL-2.0-or-later](LICENSE-GPL-2.0), the licence of the
 [pinned engine](https://github.com/ChronoRixun/show24-pc/tree/show23-0.2.0).
 The fetched engine and its dependencies retain their own licence and copyright notices.

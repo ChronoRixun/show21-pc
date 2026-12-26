@@ -86,6 +86,22 @@
   where the game had reserved 2, and so ran past its part of the buffer. The repair existed for Show 20 only; it now covers Show 21:
   such copies move 2 bytes per point and are checked against the buffer. Each one (the first 20) leaves a line "Promoted depth copy"
   in the log. Found in Show 22; not seen in Show 21's offline game so far.
+- Patches 0032 to 0038 let the game sign in to a server on the same PC (`--show21-local-ca <ca.pem>`). The game's own program is checked
+  first; without the option nothing changes. On the way: two answers of the JSON library that crashed the main menu's maintenance notice,
+  and the number of waiting bytes of a connection.
+- Patches 0041 to 0044: the stock uniform textures are read back after compression, so that a created team wears its uniform.
+- Patch 0045: an empty number box starts at 1. Patches 0035, 0039 and 0040 are switches for tests.
+- Patches 0046 and 0047 (from Show 23): a save request is counted before the worker starts. Without it, the game could wait forever on the
+  loading picture at the start.
+- Patch 0048 (from Show 24): every copy between images and buffers is checked against its buffer; one that would pass the end is left out,
+  with a line "Copy check". None was left out in our Show 21 games. In Diamond Dynasty, the repair of patch 0030 is needed: before the
+  stadium choice, one copy would have passed the end of its buffer.
+- Patch 0049 only writes a log line.
+- Patches 0050 to 0054, 0056 and 0057 (from Show 23) protect saves: one that can't be read is never taken for a new one and stays closed
+  until the next start; the same for plain player files in download0, such as the ballplayer (CBP13_0.DAT); blocked writes are tried again;
+  closing waits for a write; with several saves the player chooses from a list, and nothing is replaced without a second question.
+  Tried in Show 21 with a locked ballplayer file, with nine rosters (the limit) and with a March to October campaign.
+- Patch 0055: damaged entries of the shader cache are left out before use.
 - Known: gloves, shoes and catcher's gear can look blotchy or mirror-like in close-ups.
 - Known: with a controlled batter the frame rate falls to about 27 FPS (Exhibition at Dodger Stadium, RTX 5070, 5-second windows with the batter's
   camera). The time goes into recording about 3,700 draws and 3,000 compute jobs per frame.

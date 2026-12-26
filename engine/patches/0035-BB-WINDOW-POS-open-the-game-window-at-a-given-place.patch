@@ -1,0 +1,44 @@
+From 850cefa3e6fbdd23931d4c46d2fcbde2538589e6 Mon Sep 17 00:00:00 2001
+From: ChronoRixun <174843372+ChronoRixun@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 22:38:21 -0600
+Subject: [PATCH] BB_WINDOW_POS: open the game window at a given place (off screen for test runs)
+
+(cherry picked from commit a5accc274e031e677b4994632896a01a0a28578f)
+---
+ gpu/shim/window.cpp | 15 +++++++++++++--
+ 1 file changed, 13 insertions(+), 2 deletions(-)
+
+diff --git a/gpu/shim/window.cpp b/gpu/shim/window.cpp
+index 2b1d1a1..36c2f47 100644
+--- a/gpu/shim/window.cpp
++++ b/gpu/shim/window.cpp
+@@ -1,4 +1,5 @@
+ // bbport: SDL3 window for the Vulkan swapchain (X11 or Wayland).
++#include <cstdio>
+ #include <cstdlib>
+ #include <cstring>
+ #include <string>
+@@ -94,8 +95,18 @@ WindowSDL::WindowSDL(s32 width_, s32 height_, const char* title) : width{width_}
+     }
+     SDL_PropertiesID props = SDL_CreateProperties();
+     SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, title);
+-    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER, SDL_WINDOWPOS_CENTERED);
+-    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, SDL_WINDOWPOS_CENTERED);
++    // BB_WINDOW_POS=X,Y: where the window opens (default: centered). Test runs open it outside every
++    // monitor, so it is never seen on the desktop.
++    int x = SDL_WINDOWPOS_CENTERED, y = SDL_WINDOWPOS_CENTERED;
++    if (const char* pos = std::getenv("BB_WINDOW_POS")) {
++        int px = 0, py = 0;
++        if (std::sscanf(pos, "%d,%d", &px, &py) == 2) {
++            x = px;
++            y = py;
++        }
++    }
++    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER, x);
++    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, y);
+     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, width_);
+     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, height_);
+     SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN, true);
+-- 
+2.50.1.windows.1
+

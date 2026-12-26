@@ -1,0 +1,482 @@
+[
+  {
+    "id": 521100,
+    "list_groups": [
+      10002
+    ],
+    "name": "AL East Season 1",
+    "subtitle": "The 42. 250 Stubs per 10 points after 150",
+    "texture_name": "MOM_TEAMAFFINITY_ALEAST",
+    "texture_name_bkg": "MOM_TEAMAFFINITY_BKG",
+    "repeat": "continue",
+    "parallel_goals": true,
+    "total_points": 150,
+    "overflow_stubs": {
+      "points": 10,
+      "amount": 250
+    },
+    "stages": [
+      {
+        "id": 522100,
+        "name": "Repeatable CPU Missions",
+        "goals": [
+          {
+            "mission_id": 722000,
+            "points": 1
+          },
+          {
+            "mission_id": 722001,
+            "points": 1
+          }
+        ]
+      }
+    ],
+    "tiers": [
+      {
+        "threshold": 60,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621100
+          ]
+        }
+      },
+      {
+        "threshold": 90,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621100
+          ]
+        }
+      },
+      {
+        "threshold": 110,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621100
+          ]
+        }
+      },
+      {
+        "threshold": 130,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621100
+          ]
+        }
+      },
+      {
+        "threshold": 150,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621100
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": 521101,
+    "list_groups": [
+      10002
+    ],
+    "name": "AL Central Season 1",
+    "subtitle": "The 42. 250 Stubs per 10 points after 150",
+    "texture_name": "MOM_TEAMAFFINITY_ALCENTRAL",
+    "texture_name_bkg": "MOM_TEAMAFFINITY_BKG",
+    "repeat": "continue",
+    "parallel_goals": true,
+    "total_points": 150,
+    "overflow_stubs": {
+      "points": 10,
+      "amount": 250
+    },
+    "stages": [
+      {
+        "id": 522101,
+        "name": "Repeatable CPU Missions",
+        "goals": [
+          {
+            "mission_id": 722010,
+            "points": 1
+          },
+          {
+            "mission_id": 722011,
+            "points": 1
+          }
+        ]
+      }
+    ],
+    "tiers": [
+      {
+        "threshold": 60,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621101
+          ]
+        }
+      },
+      {
+        "threshold": 90,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621101
+          ]
+        }
+      },
+      {
+        "threshold": 110,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621101
+          ]
+        }
+      },
+      {
+        "threshold": 130,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621101
+          ]
+        }
+      },
+      {
+        "threshold": 150,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621101
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": 521102,
+    "list_groups": [
+      10002
+    ],
+    "name": "AL West Season 1",
+    "subtitle": "The 42. 250 Stubs per 10 points after 150",
+    "texture_name": "MOM_TEAMAFFINITY_ALWEST",
+    "texture_name_bkg": "MOM_TEAMAFFINITY_BKG",
+    "repeat": "continue",
+    "parallel_goals": true,
+    "total_points": 150,
+    "overflow_stubs": {
+      "points": 10,
+      "amount": 250
+    },
+    "stages": [
+      {
+        "id": 522102,
+        "name": "Repeatable CPU Missions",
+        "goals": [
+          {
+            "mission_id": 722020,
+            "points": 1
+          },
+          {
+            "mission_id": 722021,
+            "points": 1
+          }
+        ]
+      }
+    ],
+    "tiers": [
+      {
+        "threshold": 60,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621102
+          ]
+        }
+      },
+      {
+        "threshold": 90,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621102
+          ]
+        }
+      },
+      {
+        "threshold": 110,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621102
+          ]
+        }
+      },
+      {
+        "threshold": 130,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621102
+          ]
+        }
+      },
+      {
+        "threshold": 150,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621102
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": 521103,
+    "list_groups": [
+      10002
+    ],
+    "name": "NL East Season 1",
+    "subtitle": "The 42. 250 Stubs per 10 points after 150",
+    "texture_name": "MOM_TEAMAFFINITY_NLEAST",
+    "texture_name_bkg": "MOM_TEAMAFFINITY_BKG",
+    "repeat": "continue",
+    "parallel_goals": true,
+    "total_points": 150,
+    "overflow_stubs": {
+      "points": 10,
+      "amount": 250
+    },
+    "stages": [
+      {
+        "id": 522103,
+        "name": "Repeatable CPU Missions",
+        "goals": [
+          {
+            "mission_id": 722030,
+            "points": 1
+          },
+          {
+            "mission_id": 722031,
+            "points": 1
+          }
+        ]
+      }
+    ],
+    "tiers": [
+      {
+        "threshold": 60,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621103
+          ]
+        }
+      },
+      {
+        "threshold": 90,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621103
+          ]
+        }
+      },
+      {
+        "threshold": 110,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621103
+          ]
+        }
+      },
+      {
+        "threshold": 130,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621103
+          ]
+        }
+      },
+      {
+        "threshold": 150,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621103
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": 521104,
+    "list_groups": [
+      10002
+    ],
+    "name": "NL Central Season 1",
+    "subtitle": "The 42. 250 Stubs per 10 points after 150",
+    "texture_name": "MOM_TEAMAFFINITY_NLCENTRAL",
+    "texture_name_bkg": "MOM_TEAMAFFINITY_BKG",
+    "repeat": "continue",
+    "parallel_goals": true,
+    "total_points": 150,
+    "overflow_stubs": {
+      "points": 10,
+      "amount": 250
+    },
+    "stages": [
+      {
+        "id": 522104,
+        "name": "Repeatable CPU Missions",
+        "goals": [
+          {
+            "mission_id": 722040,
+            "points": 1
+          },
+          {
+            "mission_id": 722041,
+            "points": 1
+          }
+        ]
+      }
+    ],
+    "tiers": [
+      {
+        "threshold": 60,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621104
+          ]
+        }
+      },
+      {
+        "threshold": 90,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621104
+          ]
+        }
+      },
+      {
+        "threshold": 110,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621104
+          ]
+        }
+      },
+      {
+        "threshold": 130,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621104
+          ]
+        }
+      },
+      {
+        "threshold": 150,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621104
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": 521105,
+    "list_groups": [
+      10002
+    ],
+    "name": "NL West Season 1",
+    "subtitle": "The 42. 250 Stubs per 10 points after 150",
+    "texture_name": "MOM_TEAMAFFINITY_NLWEST",
+    "texture_name_bkg": "MOM_TEAMAFFINITY_BKG",
+    "repeat": "continue",
+    "parallel_goals": true,
+    "total_points": 150,
+    "overflow_stubs": {
+      "points": 10,
+      "amount": 250
+    },
+    "stages": [
+      {
+        "id": 522105,
+        "name": "Repeatable CPU Missions",
+        "goals": [
+          {
+            "mission_id": 722050,
+            "points": 1
+          },
+          {
+            "mission_id": 722051,
+            "points": 1
+          }
+        ]
+      }
+    ],
+    "tiers": [
+      {
+        "threshold": 60,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621105
+          ]
+        }
+      },
+      {
+        "threshold": 90,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621105
+          ]
+        }
+      },
+      {
+        "threshold": 110,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621105
+          ]
+        }
+      },
+      {
+        "threshold": 130,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621105
+          ]
+        }
+      },
+      {
+        "threshold": 150,
+        "reward": {
+          "kind": "pack",
+          "products": [
+            621105
+          ]
+        }
+      }
+    ]
+  }
+]

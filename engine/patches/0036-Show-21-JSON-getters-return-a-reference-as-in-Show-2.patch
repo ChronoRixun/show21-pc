@@ -1,0 +1,70 @@
+From 7c5ffec696fc54070fcd6c80fe03e9fa9bc676b8 Mon Sep 17 00:00:00 2001
+From: ChronoRixun <174843372+ChronoRixun@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 22:56:10 -0600
+Subject: [PATCH] Show 21: JSON getters return a reference, as in Show 20 (the main menu's maintenance notice crashed at 0x86ea82)
+
+(cherry picked from commit fb8dfb758c8e7bfe47291bc7b894865eed1be9a8)
+---
+ src/runtime.h        | 1 +
+ src/runtime_memory.c | 1 +
+ src/runtime_mlb.c    | 8 ++++----
+ 3 files changed, 6 insertions(+), 4 deletions(-)
+
+diff --git a/src/runtime.h b/src/runtime.h
+index 2fd0eae..0a0d37f 100644
+--- a/src/runtime.h
++++ b/src/runtime.h
+@@ -90,6 +90,7 @@ uintptr_t runtime_mlb_resolve(const char *name);
+ uintptr_t runtime_show20_resolve(const char *name);
+ void runtime_show20_configure(const char *serial);
+ int runtime_show20_enabled(void);
++int runtime_show21_enabled(void); /* CUSA25016, set by runtime_memory_configure */
+ typedef struct { uint64_t offset; uint32_t handle; char nid[12]; } RuntimeModuleExport;
+ void runtime_module_exports(const void *image, const RuntimeModuleExport *exports, size_t count);
+ /* Imports used by MLB The Show 20, including functions shared with the base runtime. */
+diff --git a/src/runtime_memory.c b/src/runtime_memory.c
+index 1356fdf..7410ee7 100644
+--- a/src/runtime_memory.c
++++ b/src/runtime_memory.c
+@@ -853,6 +853,7 @@ void runtime_memory_configure(const char *serial) {
+     const char *trace=getenv("BB_POOL_TRACE");
+     pool_trace=show21_pool && trace && !strcmp(trace,"1");
+ }
++int runtime_show21_enabled(void) { return show21_pool; }
+ static ABI int32_t pool_expand(int64_t low, int64_t high, uint64_t size, uint64_t alignment, int64_t *out) {
+     int pooled=runtime_show20_enabled() || show21_pool;
+     if (pooled && !alignment) alignment=UINT64_C(0x10000);
+diff --git a/src/runtime_mlb.c b/src/runtime_mlb.c
+index 41608a3..5ae25d6 100644
+--- a/src/runtime_mlb.c
++++ b/src/runtime_mlb.c
+@@ -369,7 +369,7 @@ static void json_stop(const char *operation) {
+     fprintf(stderr,"STOP: invalid sce::Json::%s arguments or allocation failure\n",operation);
+     exit(21);
+ }
+-/* The Show 20 guest loads through these results, including false and zero. */
++/* The Show 20 and Show 21 guests load through these results, including false and zero. */
+ static ABI const uint8_t *json_get_boolean(const JValue *v) {
+     SHOW20_ONCE("sce::Json::Value::getBoolean");
+     JNode *n=jnode(v);
+@@ -933,14 +933,14 @@ static const RuntimeExport exports[]={
+ static const struct { const char *nid; void *function; } unnamed[]={
+     {"fJgP+wqifno",disc_map_query},  /* libSceDiscMap: is a file range on the disc (no) */
+ };
+-static const RuntimeExport show20_json_exports[]={
++static const RuntimeExport json_reference_exports[]={
+     {"_ZNK3sce4Json5Value10getBooleanEv",json_get_boolean},
+     {"_ZNK3sce4Json5Value10getIntegerEv",json_get_integer},
+     {"_ZNK3sce4Json5Value11getUIntegerEv",json_get_uinteger},
+ };
+ uintptr_t runtime_mlb_resolve(const char *name) {
+-    if (show20_local_requested()) {
+-        uintptr_t local=RUNTIME_LOOKUP(show20_json_exports,name);
++    if (show20_local_requested() || runtime_show21_enabled()) {
++        uintptr_t local=RUNTIME_LOOKUP(json_reference_exports,name);
+         if (local) return local;
+     }
+     uintptr_t found=RUNTIME_LOOKUP(exports,name);
+-- 
+2.50.1.windows.1
+

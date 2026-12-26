@@ -1,0 +1,61 @@
+From 911f5e44ace4b42ebf1e9aee6d03a08ba497918c Mon Sep 17 00:00:00 2001
+From: ChronoRixun <174843372+ChronoRixun@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 22:56:11 -0600
+Subject: [PATCH] Show 21: test the JSON getters on the maintenance notice
+
+(cherry picked from commit 284ed932f4ae35b3e756e9c9ca4fdf9c80d7fd76)
+---
+ tests/test_show21_json.c | 41 ++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 41 insertions(+)
+ create mode 100644 tests/test_show21_json.c
+
+diff --git a/tests/test_show21_json.c b/tests/test_show21_json.c
+new file mode 100644
+index 0000000..7be90c4
+--- /dev/null
++++ b/tests/test_show21_json.c
+@@ -0,0 +1,41 @@
++/* Show 21 reads sce::Json getter results through a pointer; other titles get the value itself.
++ * Uses the maintenance notice Show 21 asks for right after its main menu opens. */
++#include "../src/runtime_mlb.c"
++static int show21;
++int runtime_show21_enabled(void) { return show21; }
++int runtime_show20_enabled(void) { return 0; }
++int show20_local_requested(void) { return 0; }
++/* The table lookup by symbol name (the real one starts from the import's NID). */
++uintptr_t runtime_lookup(const RuntimeExport *table,size_t count,const char *name) {
++    for (size_t i=0;i<count;++i) if (!strcmp(name,table[i].name)) return (uintptr_t)table[i].function;
++    return 0;
++}
++#define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\n",__LINE__,#x); return 1; } } while (0)
++typedef ABI const void *(*Getter)(const JValue *);
++int main(void) {
++    static const char *notices[]={
++        "{\"currently_under_maintenance\": false, \"start_time_epoch\": 0, \"message\": \"\"}",
++        "{\"currently_under_maintenance\": true, \"start_time_epoch\": 77, \"message\": \"\"}"};
++    for (int n=0;n<2;++n) {
++        JValue root; json_value_ctor(&root);
++        CHECK(json_parse(&root,notices[n],strlen(notices[n]))==0);
++        const JValue *start=json_value_key(&root,"start_time_epoch"), *down=json_value_key(&root,"currently_under_maintenance");
++        CHECK(json_value_type(start)==2);   /* the branch at 0x86ea65, which crashed at 0x86ea82 */
++        for (show21=0;show21<2;++show21) {
++            Getter integer=(Getter)runtime_mlb_resolve("_ZNK3sce4Json5Value10getIntegerEv");
++            Getter uinteger=(Getter)runtime_mlb_resolve("_ZNK3sce4Json5Value11getUIntegerEv");
++            Getter boolean=(Getter)runtime_mlb_resolve("_ZNK3sce4Json5Value10getBooleanEv");
++            CHECK(integer && uinteger && boolean);
++            if (show21) {
++                CHECK(integer(start) && *(const int32_t *)integer(start)==(n ? 77 : 0));
++                CHECK(uinteger(start) && *(const int32_t *)uinteger(start)==(n ? 77 : 0));
++                CHECK(boolean(down) && *(const uint8_t *)boolean(down)==n);
++                CHECK(integer(down) && *(const int32_t *)integer(down)==0);  /* wrong type: zero, not a fault */
++            } else {
++                CHECK((uintptr_t)integer(start)==(uintptr_t)(n ? 77 : 0));
++                CHECK((uintptr_t)uinteger(start)==(uintptr_t)(n ? 77 : 0));
++            }
++        }
++    }
++    puts("PASS: Show 21 JSON getters"); return 0;
++}
+-- 
+2.50.1.windows.1
+

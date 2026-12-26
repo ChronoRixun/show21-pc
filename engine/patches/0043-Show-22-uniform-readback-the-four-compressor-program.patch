@@ -1,0 +1,42 @@
+From fa70302fceaa08ea97fd40b77243c2f5546b80bc Mon Sep 17 00:00:00 2001
+From: ChronoRixun <174843372+ChronoRixun@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 05:02:29 -0600
+Subject: [PATCH] Show 22 uniform readback: the four compressor programs built in
+
+(cherry picked from commit b7fa39ce667b325f335e02915eb480fcba312d47)
+---
+ gpu/shadps4/video_core/renderer_vulkan/vk_rasterizer.cpp | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/gpu/shadps4/video_core/renderer_vulkan/vk_rasterizer.cpp b/gpu/shadps4/video_core/renderer_vulkan/vk_rasterizer.cpp
+index 8e9f76c..30e87ce 100644
+--- a/gpu/shadps4/video_core/renderer_vulkan/vk_rasterizer.cpp
++++ b/gpu/shadps4/video_core/renderer_vulkan/vk_rasterizer.cpp
+@@ -2893,11 +2893,13 @@ void Rasterizer::DispatchDirect() {
+ namespace {
+ bool IsUniformCompressor(u64 hash) {
+     // The discs ship different BC1, BC3, BC4 and BC7 programs (Show 24 d8b4d45, 5334cfb).
+-    // Show 22 (CUSA29733): its four hashes are not known yet. BB_UNIFORM_LOG=1 logs candidates
+-    // (LogUniformCandidates) and BB_UNIFORM_COMPRESSOR_HASHES=hex,hex,... enables a list without a
+-    // rebuild. On by default like Show 24 0.1.3; BB_SHOW_UNIFORM_READBACK=0 turns it off.
++    // Show 22 (CUSA29733): found with BB_UNIFORM_LOG=1 (LogUniformCandidates) and proven in the game on
++    // 2026-12-22 (boot 13: created team's kit no longer marbled). BB_UNIFORM_COMPRESSOR_HASHES=hex,hex,...
++    // adds programs without a rebuild. On by default like Show 24 0.1.3; BB_SHOW_UNIFORM_READBACK=0 turns it off.
+     static const std::array<u64, 4> show23{0x5c57644d, 0xaba689ab, 0x57ca550d, 0xb6fe0112};
+     static const std::array<u64, 4> show24{0xd341c22f, 0x13aa300d, 0xac6eb2e9, 0x142942c4};
++    static const std::array<u64, 4> show22{0x29ededdf238c068dULL, 0x29ededdf500bf806ULL,
++                                           0x29ededdf7178ff2cULL, 0x42ea0e1554356de3ULL};
+     static const std::vector<u64> hashes = []() {
+         std::vector<u64> list;
+         const char* enabled = std::getenv("BB_SHOW_UNIFORM_READBACK");
+@@ -2907,6 +2909,7 @@ bool IsUniformCompressor(u64 hash) {
+         const auto serial = Common::ElfInfo::Instance().GameSerial();
+         if (serial == "CUSA35521") list.assign(show23.begin(), show23.end());
+         if (serial == "CUSA43942") list.assign(show24.begin(), show24.end());
++        if (serial == "CUSA29733") list.assign(show22.begin(), show22.end());
+         if (const char* extra = std::getenv("BB_UNIFORM_COMPRESSOR_HASHES")) {
+             for (const char* at = extra; *at;) {
+                 char* end = nullptr;
+-- 
+2.50.1.windows.1
+
