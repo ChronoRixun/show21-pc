@@ -1,16 +1,16 @@
-From db3ac3dd676e1743f6fa45a872c9fc667d65914f Mon Sep 17 00:00:00 2001
+From b5642fa7abcf8b35a4f3cbd8195a37cf171aa126 Mon Sep 17 00:00:00 2001
 From: ChronoRixun <174843372+ChronoRixun@users.noreply.github.com>
-Date: Sat, 26 Dec 2026 07:41:01 -0600
+Date: Sat, 26 Dec 2026 08:23:15 -0600
 Subject: [PATCH] Show 21: the first start signed in takes over the player's
  files from offline play
 
-Offline the ballplayer, settings, unlocked sounds, statistics and small lists have a 0 or ANON in their names, signed in the account's name. Each kind is copied once, whole, if the account has none of it; nothing is ever written over.
+Offline the ballplayer, settings, unlocked sounds, statistics and small lists have a 0 or ANON in their names, signed in the account's name. Each kind is copied once, whole and with its file dates, if the account has none of it; nothing is ever written over.
 ---
- src/probe.c              |  1 +
- src/runtime.h            |  1 +
- src/runtime_file.c       | 86 ++++++++++++++++++++++++++++++++++++++++
- tests/test_plain_files.c | 83 ++++++++++++++++++++++++++++++++++++++
- 4 files changed, 171 insertions(+)
+ src/probe.c              |   1 +
+ src/runtime.h            |   1 +
+ src/runtime_file.c       |  97 +++++++++++++++++++++++++++++++++++++
+ tests/test_plain_files.c | 102 +++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 201 insertions(+)
 
 diff --git a/src/probe.c b/src/probe.c
 index 85bdbd5..4e440d1 100644
@@ -37,10 +37,10 @@ index a84f779..abe0d6f 100644
  int runtime_file_mount(const char *guest, const char *host);
  void runtime_file_unmount(const char *guest);
 diff --git a/src/runtime_file.c b/src/runtime_file.c
-index 9030800..9ed6dea 100644
+index 9030800..ba26063 100644
 --- a/src/runtime_file.c
 +++ b/src/runtime_file.c
-@@ -471,6 +471,92 @@ static int plain_unreadable(const char *path) {
+@@ -471,6 +471,103 @@ static int plain_unreadable(const char *path) {
      close(h);
      return failed;
  }
@@ -51,6 +51,16 @@ index 9030800..9ed6dea 100644
 + * is taken over whole: the copies are written beside and then renamed. If that fails, the account's names
 + * stay closed until the next start: the game may use its defaults, but it can't store them, and the next start tries again.
 + * GRANT_0_0/1 (rewards not yet sent) is left out: what was played offline must not be paid by the server. */
++/* The game takes the half of a pair with the newer file date, so a copy keeps the date of its original. */
++static void adopt_date(int in,int out) {
++#ifdef _WIN32
++    FILETIME created,written; /* the game sees both */
++    if (GetFileTime((HANDLE)_get_osfhandle(in),&created,NULL,&written)) SetFileTime((HANDLE)_get_osfhandle(out),&created,NULL,&written);
++#else
++    struct stat s;
++    if (!fstat(in,&s)) { const struct timespec times[2]={s.st_atim,s.st_mtim}; futimens(out,times); }
++#endif
++}
 +static int adopt_write(const char *from,const char *part) {
 +#ifdef _WIN32
 +    const int binary=O_BINARY;
@@ -65,6 +75,7 @@ index 9030800..9ed6dea 100644
 +    for (int n;ok && (n=(int)read(in,bytes,sizeof(bytes)))!=0;size+=n) ok=n>0 && write(out,bytes,(unsigned)n)==n;
 +    HostStat s;
 +    ok=ok && !host_fstat(in,&s) && s.st_size==size && !fsync(out);
++    if (ok) adopt_date(in,out);
 +    close(in);
 +    if (out>=0 && close(out)) ok=0;
 +    return ok;
@@ -134,10 +145,29 @@ index 9030800..9ed6dea 100644
      if (plain_file(guest)) {
          char path[1024];
 diff --git a/tests/test_plain_files.c b/tests/test_plain_files.c
-index c60f015..131ba96 100644
+index c60f015..d7cd613 100644
 --- a/tests/test_plain_files.c
 +++ b/tests/test_plain_files.c
-@@ -170,6 +170,89 @@ int main(int argc, char **argv) {
+@@ -53,6 +53,18 @@ static HANDLE hold(const char *guest, DWORD share) {
+     CHECK(held != INVALID_HANDLE_VALUE);
+     return held;
+ }
++/* The date a file was last written, to the last tick; sets it first if one is given. */
++static unsigned long long dated(const char *guest, unsigned long long set) {
++    char path[1000];
++    host(path, sizeof(path), guest);
++    HANDLE file = CreateFileA(path, FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES, 7, NULL, OPEN_EXISTING, 0, NULL);
++    CHECK(file != INVALID_HANDLE_VALUE);
++    FILETIME t = {(DWORD)set, (DWORD)(set >> 32)};
++    CHECK(!set || SetFileTime(file, NULL, NULL, &t));
++    CHECK(GetFileTime(file, NULL, NULL, &t));
++    CloseHandle(file);
++    return (unsigned long long)t.dwHighDateTime << 32 | t.dwLowDateTime;
++}
+ static void *release_soon(void *held) { Sleep(300); CloseHandle(held); return NULL; }
+ /* Not to be read, but still to be written and emptied: the dangerous kind of lock. */
+ static void deny(const char *guest, const char *rights) {
+@@ -170,6 +182,96 @@ int main(int argc, char **argv) {
      CHECK(game_reads("/data/LIST", bytes) < 0);
      CloseHandle(held);
      CHECK(game_writes("/data/LIST", "new") == 3 && holds("/data/LIST", "new") && !atomic_load(&plain_closed));
@@ -197,6 +227,13 @@ index c60f015..131ba96 100644
 +    restart();
 +    runtime_file_adopt_offline("CUSA25016", ACCOUNT);
 +    CHECK(holds(mine, "keeper") && holds(offline, "keeper") && !atomic_load(&plain_closed));
++    /* The copies keep their dates: here the first half is the newer one, by a moment, as the game leaves them. */
++    const unsigned long long day = 134113536000000000ULL;
++    CHECK(game_writes("/download0/10_0_0", "campaign") == 8 && dated("/download0/10_0_0", day + 5) == day + 5);
++    CHECK(game_writes("/download0/10_0_1", "before") == 6 && dated("/download0/10_0_1", day) == day);
++    runtime_file_adopt_offline("CUSA25016", ACCOUNT);
++    CHECK(holds(SIGNED_IN("10_" ACCOUNT "_0"), "campaign") && holds(SIGNED_IN("10_" ACCOUNT "_1"), "before"));
++    CHECK(dated(SIGNED_IN("10_" ACCOUNT "_0"), 0) == day + 5 && dated(SIGNED_IN("10_" ACCOUNT "_1"), 0) == day);
 +    /* One half of a pair is held: neither is taken over. */
 +    for (int i = 0; i < 2; ++i) { host(half, sizeof(half), i ? SIGNED_IN("6_" ACCOUNT "_1") : SIGNED_IN("6_" ACCOUNT "_0")); CHECK(!unlink(half)); }
 +    held = hold("/download0/6_0_1", 0);
