@@ -102,6 +102,9 @@
   closing waits for a write; with several saves the player chooses from a list, and nothing is replaced without a second question.
   Tried in Show 21 with a locked ballplayer file, with nine rosters (the limit) and with a March to October campaign.
 - Patch 0055: damaged entries of the shader cache are left out before use.
+- Patch 0058: signed in, the game keeps the ballplayer, settings, unlocked sounds, statistics and small lists under other file names than
+  offline (CBP13_<account>.DAT instead of CBP13_0.DAT, and so on). At the first start signed in, each kind is copied once if the account has
+  none of it. Without this, a player of 0.1.2 would find "J. Random" instead of the own ballplayer, in a career, too.
 - Known: gloves, shoes and catcher's gear can look blotchy or mirror-like in close-ups.
 - Known: with a controlled batter the frame rate falls to about 27 FPS (Exhibition at Dodger Stadium, RTX 5070, 5-second windows with the batter's
   camera). The time goes into recording about 3,700 draws and 3,000 compute jobs per frame.

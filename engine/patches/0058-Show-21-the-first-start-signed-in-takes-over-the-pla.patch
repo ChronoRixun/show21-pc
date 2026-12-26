@@ -1,0 +1,232 @@
+From db3ac3dd676e1743f6fa45a872c9fc667d65914f Mon Sep 17 00:00:00 2001
+From: ChronoRixun <174843372+ChronoRixun@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 07:41:01 -0600
+Subject: [PATCH] Show 21: the first start signed in takes over the player's
+ files from offline play
+
+Offline the ballplayer, settings, unlocked sounds, statistics and small lists have a 0 or ANON in their names, signed in the account's name. Each kind is copied once, whole, if the account has none of it; nothing is ever written over.
+---
+ src/probe.c              |  1 +
+ src/runtime.h            |  1 +
+ src/runtime_file.c       | 86 ++++++++++++++++++++++++++++++++++++++++
+ tests/test_plain_files.c | 83 ++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 171 insertions(+)
+
+diff --git a/src/probe.c b/src/probe.c
+index 85bdbd5..4e440d1 100644
+--- a/src/probe.c
++++ b/src/probe.c
+@@ -1608,6 +1608,7 @@ int main(int argc, char **argv) {
+         if (has_show20_update) printf("Show 20 update: APP_VER=%s, update-first app0 mounted\n",version);
+         bbnet_configure(app0,serial,title,version);
+         show23_local_verify(app0,argv[1],serial,version); /* exits unless CUSA35521/CUSA29733/CUSA25016 1.00 verified */
++        if (show23_local_requested()) runtime_file_adopt_offline(serial,"123456789ABCDEF"); /* LocalAccountId, as the game writes it */
+     } else if (show20_local_configure(NULL,argv[1],NULL,NULL,patch_file!=NULL,0)) return 1;
+     if (show23_local_requested() && (!app0 || patch_file)) {
+         fprintf(stderr, "MLB The Show 23: local mode needs --app0 and cannot use --patches\n");
+diff --git a/src/runtime.h b/src/runtime.h
+index a84f779..abe0d6f 100644
+--- a/src/runtime.h
++++ b/src/runtime.h
+@@ -59,6 +59,7 @@ uintptr_t runtime_services_resolve(const char *name);
+ void runtime_file_report(void);
+ void runtime_file_configure(const char *app0, const char *user);
+ void runtime_file_configure_art(const char *serial, const char *version);
++void runtime_file_adopt_offline(const char *serial, const char *account); /* first start signed in: ballplayer and settings go along */
+ int runtime_file_configure_update(const char *root);
+ int runtime_file_mount(const char *guest, const char *host);
+ void runtime_file_unmount(const char *guest);
+diff --git a/src/runtime_file.c b/src/runtime_file.c
+index 9030800..9ed6dea 100644
+--- a/src/runtime_file.c
++++ b/src/runtime_file.c
+@@ -471,6 +471,92 @@ static int plain_unreadable(const char *path) {
+     close(h);
+     return failed;
+ }
++/* Signed in, Show 21 keeps what belongs to the player in files with the account's name; offline their names have a 0 or
++ * ANON there. Somebody who was offline until now would start with default values: another ballplayer, in a career, too,
++ * other settings, no statistics. So before the game starts, each kind of file that is there offline is copied, if the
++ * account has none of that kind. The account's own files are never touched, and the offline ones stay as they are. A kind
++ * is taken over whole: the copies are written beside and then renamed. If that fails, the account's names
++ * stay closed until the next start: the game may use its defaults, but it can't store them, and the next start tries again.
++ * GRANT_0_0/1 (rewards not yet sent) is left out: what was played offline must not be paid by the server. */
++static int adopt_write(const char *from,const char *part) {
++#ifdef _WIN32
++    const int binary=O_BINARY;
++#else
++    const int binary=0;
++#endif
++    int in=open(from,O_RDONLY|binary);
++    if (in<0) return 0;
++    int out=open(part,O_WRONLY|O_CREAT|O_TRUNC|binary,0644), ok=out>=0;
++    static char bytes[65536];
++    long long size=0;
++    for (int n;ok && (n=(int)read(in,bytes,sizeof(bytes)))!=0;size+=n) ok=n>0 && write(out,bytes,(unsigned)n)==n;
++    HostStat s;
++    ok=ok && !host_fstat(in,&s) && s.st_size==size && !fsync(out);
++    close(in);
++    if (out>=0 && close(out)) ok=0;
++    return ok;
++}
++/* One try. Only when every copy is complete does the first one get its name, so from then on it is finished, never undone:
++ * a cut between the two halves of a pair leaves the second one ready beside, and the next start gives it its name. */
++static int adopt_kind(char from[2][1024],char to[2][1024],char part[2][1100],int count,int *named) {
++    for (int i=0;!*named && i<count;++i)
++        if (host_presence(from[i]) && !adopt_write(from[i],part[i])) {
++            for (int k=0;k<count;++k) unlink(part[k]);
++            return 0;
++        }
++    for (int i=0;i<count;++i) {
++        if (*named&1<<i) continue;
++        if (!host_presence(part[i])) {
++            if (*named || !host_presence(from[i])) continue;
++            return 0; /* finished a moment ago and gone: something took it away */
++        }
++        if (host_presence(to[i]) || rename(part[i],to[i])) return 0;
++        *named|=1<<i;
++    }
++    return 1;
++}
++void runtime_file_adopt_offline(const char *serial,const char *account) {
++    enum { SINGLE=3, PAIRS=14 }; /* the pairs are 0_0_0 and 0_0_1 to 13_0_0 and 13_0_1 */
++    static const char *const single[SINGLE][2]={
++        {"CBP13_0.DAT","CBP13_%s.DAT"},                             /* the ballplayer */
++        {"US96_0.DAT","US96_%s.DAT"},                               /* settings, favorite team */
++        {"AUDIOUNLOCKABLES_ANON.DAT","AUDIOUNLOCKABLES_%s.DAT"},
++    };
++    if (!serial || strcmp(serial,"CUSA25016")) return;
++    int taken=0;
++    const long long began=host_clock_ms(); /* for all kinds together: a backup that holds everything costs a second, not one each */
++    for (int kind=0;kind<SINGLE+PAIRS;++kind) {
++        const int count=kind<SINGLE ? 1 : 2;
++        char from[2][1024], to[2][1024], part[2][1100], name[64], guest[96];
++        int offline=0, own=0, named=0;
++        for (int i=0;i<count;++i) {
++            if (kind<SINGLE) snprintf(name,sizeof(name),"%s",single[kind][0]);
++            else snprintf(name,sizeof(name),"%d_0_%d",kind-SINGLE,i);
++            snprintf(guest,sizeof(guest),"/download0/%s",name);
++            if (translate(guest,from[i],sizeof(from[i]))) return;
++            if (kind<SINGLE) snprintf(name,sizeof(name),single[kind][1],account);
++            else snprintf(name,sizeof(name),"%d_%s_%d",kind-SINGLE,account,i);
++            snprintf(guest,sizeof(guest),"/download0/%s",name);
++            if (translate(guest,to[i],sizeof(to[i]))) return;
++            snprintf(part[i],sizeof(part[i]),"%s.part",to[i]);
++            offline|=host_presence(from[i])!=0;
++            own|=host_presence(to[i])!=0; /* also one that can't be looked at right now */
++        }
++        /* Without any file of the account, a copy beside is a leftover of a start that was cut while writing it. */
++        for (int i=0;!own && i<count;++i) unlink(part[i]);
++        /* The first half has its name, the second is complete beside it: an earlier start was cut there. */
++        if (count==2 && host_presence(to[0])>0 && !host_presence(to[1]) && host_presence(part[1])>0) named=1;
++        else if (own || !offline) continue;
++        int ok;
++        for (int tries=1;!(ok=adopt_kind(from,to,part,count,&named)) && !host_give_up(began,tries,HOST_TRIES);++tries) {}
++        taken+=ok;
++        if (ok) continue;
++        for (int i=0;!named && i<count;++i) unlink(part[i]);
++        for (int i=0;i<count;++i) plain_state(to[i],PLAIN_CLOSED);
++        printf("Runtime: %s could NOT be taken over from offline play; it stays closed until the next start\n",name);
++    }
++    if (taken) printf("Runtime: first start signed in: %d kinds of player files taken over from offline play\n",taken);
++}
+ static int save_event(const char *guest,int what) {
+     if (plain_file(guest)) {
+         char path[1024];
+diff --git a/tests/test_plain_files.c b/tests/test_plain_files.c
+index c60f015..131ba96 100644
+--- a/tests/test_plain_files.c
++++ b/tests/test_plain_files.c
+@@ -170,6 +170,89 @@ int main(int argc, char **argv) {
+     CHECK(game_reads("/data/LIST", bytes) < 0);
+     CloseHandle(held);
+     CHECK(game_writes("/data/LIST", "new") == 3 && holds("/data/LIST", "new") && !atomic_load(&plain_closed));
++#endif
++    /* The first start signed in takes over what was made offline; see runtime_file_adopt_offline. */
++#define ACCOUNT "123456789ABCDEF"
++#define SIGNED_IN(file) "/download0/" file
++    restart();
++    const char *offline = "/download0/CBP13_0.DAT", *mine = SIGNED_IN("CBP13_" ACCOUNT ".DAT"), *part = SIGNED_IN("CBP13_" ACCOUNT ".DAT.part");
++    char adopted[32], gone[1000];
++    host(gone, sizeof(gone), mine);
++    CHECK(!path_op(offline, 2, 0)); /* left over from above */
++    runtime_file_adopt_offline("CUSA25016", ACCOUNT);
++    CHECK(game_reads(mine, adopted) == -ENOENT); /* nothing offline: a new player */
++    CHECK(game_writes(offline, "keeper") == 6 && game_writes(part, "half of an older") == 16);
++    runtime_file_adopt_offline("CUSA29733", ACCOUNT);
++    runtime_file_adopt_offline(NULL, ACCOUNT);
++    CHECK(game_reads(mine, adopted) == -ENOENT); /* another game */
++    runtime_file_adopt_offline("CUSA25016", ACCOUNT);
++    CHECK(holds(mine, "keeper") && holds(offline, "keeper") && game_reads(part, adopted) == -ENOENT);
++    CHECK(game_reads(mine, adopted) == 6 && game_writes(mine, "trained") == 7);
++    runtime_file_adopt_offline("CUSA25016", ACCOUNT);
++    CHECK(holds(mine, "trained") && holds(offline, "keeper")); /* never again; the way back finds its own */
++    CHECK(game_writes("/download0/US96_0.DAT", "settings") == 8 && game_writes("/download0/AUDIOUNLOCKABLES_ANON.DAT", "sounds") == 6);
++    /* The numbered pairs: whole, or not at all as soon as the account has one half. */
++    CHECK(game_writes("/download0/6_0_0", "stats") == 5 && game_writes("/download0/6_0_1", "stats2") == 6);
++    CHECK(game_writes("/download0/2_0_1", "one half") == 8 && game_writes("/download0/13_0_0", "last") == 4);
++    CHECK(game_writes("/download0/4_0_0", "seen") == 4 && game_writes("/download0/4_0_1", "seen2") == 5);
++    CHECK(game_writes(SIGNED_IN("4_" ACCOUNT "_1"), "") == 0); /* even an empty one is the account's own */
++    CHECK(game_writes("/download0/GRANT_0_0", "rewards") == 7);
++    CHECK(game_writes(SIGNED_IN("13_" ACCOUNT "_1.part"), "half") == 4 && game_writes(SIGNED_IN("12_" ACCOUNT "_1.part"), "half") == 4); /* cut while writing */
++    runtime_file_adopt_offline("CUSA25016", ACCOUNT);
++    CHECK(holds(SIGNED_IN("US96_" ACCOUNT ".DAT"), "settings") && holds(SIGNED_IN("AUDIOUNLOCKABLES_" ACCOUNT ".DAT"), "sounds"));
++    CHECK(holds(SIGNED_IN("6_" ACCOUNT "_0"), "stats") && holds(SIGNED_IN("6_" ACCOUNT "_1"), "stats2") && holds("/download0/6_0_0", "stats"));
++    CHECK(holds(SIGNED_IN("2_" ACCOUNT "_1"), "one half") && game_reads(SIGNED_IN("2_" ACCOUNT "_0"), adopted) == -ENOENT);
++    CHECK(game_reads(SIGNED_IN("13_" ACCOUNT "_1"), adopted) == -ENOENT && game_reads(SIGNED_IN("13_" ACCOUNT "_1.part"), adopted) == -ENOENT);
++    CHECK(game_reads(SIGNED_IN("12_" ACCOUNT "_1"), adopted) == -ENOENT && game_reads(SIGNED_IN("12_" ACCOUNT "_1.part"), adopted) == -ENOENT);
++    CHECK(holds(SIGNED_IN("13_" ACCOUNT "_0"), "last") && holds(SIGNED_IN("4_" ACCOUNT "_1"), ""));
++    /* Cut between the two halves: the second one is complete beside the first and only gets its name now. */
++    char half[1000], beside[1000];
++    host(half, sizeof(half), SIGNED_IN("6_" ACCOUNT "_1"));
++    host(beside, sizeof(beside), SIGNED_IN("6_" ACCOUNT "_1.part"));
++    CHECK(!rename(half, beside) && game_writes("/download0/6_0_1", "changed") == 7);
++    runtime_file_adopt_offline("CUSA25016", ACCOUNT);
++    CHECK(holds(SIGNED_IN("6_" ACCOUNT "_0"), "stats") && holds(SIGNED_IN("6_" ACCOUNT "_1"), "stats2"));
++    CHECK(game_reads(SIGNED_IN("6_" ACCOUNT "_1.part"), adopted) == -ENOENT && game_writes("/download0/6_0_1", "stats2") == 6);
++    CHECK(game_reads(SIGNED_IN("4_" ACCOUNT "_0"), adopted) == -ENOENT && game_reads(SIGNED_IN("GRANT_" ACCOUNT "_0"), adopted) == -ENOENT);
++#ifdef _WIN32
++    /* The offline file is held by another program: the game may use its defaults but can't store them, the next start copies. */
++    CHECK(!unlink(gone));
++    restart();
++    held = hold(offline, 0);
++    runtime_file_adopt_offline("CUSA25016", ACCOUNT);
++    CHECK(game_reads(mine, adopted) < 0 && game_writes(mine, "random") < 0 && game_reads(part, adopted) == -ENOENT);
++    CloseHandle(held);
++    CHECK(game_writes(mine, "random") < 0 && game_reads(mine, adopted) < 0);
++    restart();
++    runtime_file_adopt_offline("CUSA25016", ACCOUNT);
++    CHECK(holds(mine, "keeper") && holds(offline, "keeper") && !atomic_load(&plain_closed));
++    /* One half of a pair is held: neither is taken over. */
++    for (int i = 0; i < 2; ++i) { host(half, sizeof(half), i ? SIGNED_IN("6_" ACCOUNT "_1") : SIGNED_IN("6_" ACCOUNT "_0")); CHECK(!unlink(half)); }
++    held = hold("/download0/6_0_1", 0);
++    runtime_file_adopt_offline("CUSA25016", ACCOUNT);
++    CloseHandle(held);
++    CHECK(game_reads(SIGNED_IN("6_" ACCOUNT "_0"), adopted) < 0 && game_writes(SIGNED_IN("6_" ACCOUNT "_0"), "zero") < 0 && game_writes(SIGNED_IN("6_" ACCOUNT "_1"), "zero") < 0);
++    CHECK(game_reads(SIGNED_IN("6_" ACCOUNT "_0.part"), adopted) == -ENOENT && atomic_load(&plain_closed) == 2);
++    restart();
++    runtime_file_adopt_offline("CUSA25016", ACCOUNT);
++    CHECK(holds(SIGNED_IN("6_" ACCOUNT "_0"), "stats") && holds(SIGNED_IN("6_" ACCOUNT "_1"), "stats2"));
++    /* The second half can't get its name: both stay closed, nothing is undone, and the next start finishes. */
++    CHECK(!rename(half, beside));
++    held = hold(SIGNED_IN("6_" ACCOUNT "_1.part"), FILE_SHARE_READ);
++    runtime_file_adopt_offline("CUSA25016", ACCOUNT);
++    CHECK(game_writes(SIGNED_IN("6_" ACCOUNT "_0"), "zero") < 0 && game_writes(SIGNED_IN("6_" ACCOUNT "_1"), "zero") < 0);
++    CloseHandle(held);
++    restart();
++    runtime_file_adopt_offline("CUSA25016", ACCOUNT);
++    CHECK(holds(SIGNED_IN("6_" ACCOUNT "_0"), "stats") && holds(SIGNED_IN("6_" ACCOUNT "_1"), "stats2") && !atomic_load(&plain_closed));
++    /* Held for a moment only: tried again. */
++    CHECK(!unlink(gone));
++    held = hold(offline, 0);
++    pthread_t soon;
++    CHECK(!pthread_create(&soon, NULL, release_soon, held));
++    runtime_file_adopt_offline("CUSA25016", ACCOUNT);
++    pthread_join(soon, NULL);
++    CHECK(holds(mine, "keeper"));
+ #endif
+     fprintf(stderr, "plain files: all checks passed\n");
+     return 0;
+-- 
+2.50.1.windows.1
+
