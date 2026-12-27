@@ -50,7 +50,7 @@ they appear here only to say which game this port works with.
 ## Play with the show-pc launcher
 
 The [show-pc launcher](https://github.com/ChronoRixun/show-pc-launcher) (1.9.14 and later) has an MLB The Show 21
-tile. Choose **Setup** and select your unpacked game folder, then choose **Play**.
+tile. Choose **Set up** and select your unpacked game folder. If the page then shows **Download engine and server**, choose it. Then choose **Play**.
 
 ## Build the engine
 
