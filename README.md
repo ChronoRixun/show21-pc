@@ -52,7 +52,11 @@ they appear here only to say which game this port works with.
 
 The [show-pc launcher](https://github.com/ChronoRixun/show-pc-launcher) (1.9.14 and later) has an MLB The Show 21
 tile. Choose **Set up** and select your unpacked game folder. If the page then shows **Download engine and server**, choose it. Then choose **Play**.
-The Diamond Dynasty beta needs launcher 1.9.17-beta.1 or later. First update the launcher: in its **Settings**, set **Update channel** to **Beta**, choose **Update** and then **Restart now**. Don't want betas of your other games? Set the launcher's channel back to **Stable** afterwards; it keeps the new version.
+For solo Diamond Dynasty, first update the launcher to the latest beta. In **Settings > Launcher**, set **Update channel** to **Beta**. Choose **Check for updates**, then **Update** and **Restart now** when offered.
+
+On the Show 21 page, open **Manage updates**, select **Beta** and choose **Check for updates**. Choose **Download**, then **Update engine and server**. Press **Play**.
+
+To keep other games on Stable, set their own channels to **Stable**. If you change the launcher channel back to **Stable**, leave Show 21 on **Beta** and choose **Keep the beta** when prompted.
 
 ## Build the engine
 
